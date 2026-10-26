@@ -1,0 +1,43 @@
+# Data, weights, footage, evidence: never in git (see CONTRIBUTING.md)
+data/
+datasets/
+weights/
+footage/
+evidence/
+evidence-samples/
+*.pt
+*.pth
+*.onnx
+*.param
+*.bin
+*.engine
+*.tflite
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.jpg
+*.jpeg
+*.png
+!docs/**/*.png
+!tests/fixtures/**
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Hub runtime
+*.db
+*.sqlite
+
+# Tools
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
