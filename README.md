@@ -1,0 +1,54 @@
+# Construction Site Safety Monitoring
+
+Offline safety monitoring for construction sites on Raspberry Pi 5 camera nodes. Course project for EECE 490/690 (Path A).
+
+Each node runs one camera and the whole pipeline on its own CPU: a fine-tuned YOLO26n detector finds people and construction machines, a PPE detector checks helmets and vests on person crops, and a geometric layer checks restricted zones and danger zones around active machines. A confirmed violation becomes an event with three highlighted photos and a short clip, pushed over local Wi-Fi to a web app on the safety officer's phone. No internet, no server room, no tracking, no face recognition.
+
+Status: Stage 0 (foundations). See `docs/PLAN.md`.
+
+## Documents
+
+- `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`: the architecture, source of truth.
+- `docs/PLAN.md`: stages, tasks, owners, acceptance checks, milestones.
+- `AGENTS.md`: layout, commands, constraints and rules for AI coding agents.
+- `CONTRIBUTING.md`: how the team works.
+- `docs/decisions.md`: decisions made after the doc was written.
+
+## Layout
+
+```
+edge_camera/ per-camera pipeline (runs on each Pi)
+site_server/ API, event store, officer web app, dashboard, ntfy (runs on the hub Pi)
+training/    pseudo-labelling, fine-tuning, export (Colab or Kaggle)
+eval/        metrics harness, baselines, footage index
+configs/     thresholds and per-camera calibration
+scripts/     calibration and zone tools
+tests/
+docs/
+```
+
+## Quick start
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+pytest
+uvicorn site_server.app:app --reload   # http://127.0.0.1:8000/health
+```
+
+Datasets, weights and footage are not in this repo. See "Data, weights and footage" in `CONTRIBUTING.md`.
+
+## Data attribution
+
+Detector training data, all CC BY 4.0:
+
+- CS_Detection (Roboflow Universe), 27,562 images of construction machines.
+- Peru Construction (OpenConstruction), 1,046 images of equipment and workers.
+- Construction Site Safety (Roboflow Universe), 717 images.
+
+PPE detection uses a published model chosen in Stage 2 (open decision O8). Licences are listed in `training/README.md` and `docs/decisions.md`.
+
+## Privacy
+
+On-device processing, no tracking, no identification. Evidence is visible only to the safety officer and supervisor. Footage used for development follows the consent and retention rules in `CONTRIBUTING.md`.

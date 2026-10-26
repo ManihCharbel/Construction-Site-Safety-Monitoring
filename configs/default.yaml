@@ -1,0 +1,84 @@
+# Starting values from the architecture doc (v2.3). Tune on the test videos (not the held-out ones); never hard-code these in Python.
+
+detector:
+  model: weights/detector/yolo26n_cs.param   # NCNN; set to an .onnx file to use ONNX Runtime
+  input_size: 640
+  precision: fp32           # fp32 or int8; int8 chosen in S1-9 if recall holds
+  confidence: 0.25          # low on purpose: recall over precision (D4)
+  classes:
+    - person
+    - excavator
+    - wheel_loader
+    - backhoe_loader
+    - dozer
+    - compactor
+    - grader
+    - dump_truck
+    - mobile_crane
+    - tower_crane            # detected, no danger zone (suspended loads out of scope)
+
+quality_gate:                # doc 2.2
+  max_occlusion_fraction: 0.2
+  min_box_height_px: 80      # set per camera in configs/cameras/<id>.yaml
+  min_confidence: 0.3        # "by testing"
+  require_head_in_view: true
+  max_crops_per_frame: 8     # rotating order when more workers pass
+
+ppe:                         # doc 2.3
+  model: weights/ppe/candidate.onnx   # chosen in O8
+  crop_size: 256
+  crop_padding: 0.15         # 10 to 20 percent, keeping aspect ratio
+  head_region_fraction: 0.35 # top share of the crop where a helmet box counts
+  torso_region: [0.25, 0.75] # vertical share of the crop where a vest box counts
+  min_box_confidence: 0.5
+  fallback_full_frame_hz: 0  # 0 = off; set to 1 or 2 if the crop path is too slow
+
+vote:                        # doc 2.4
+  window_checks: 5
+  required_flags: 3
+  max_window_seconds: 2.0
+  same_place_iou: 0.5
+
+geometry:                    # doc 2.5
+  activity_window_seconds: 3.0
+  activity_min_change: 0.02  # mean absolute pixel change inside the machine box, 0..1
+  operator_inside_fraction: 0.7   # person box this far inside a machine box = operator, ignored
+  use_image_space_zones: false    # fallback under study; not a decision
+  danger_radius_m:         # starting guesses, not from the doc; tune per site in S3-4
+    excavator: 8.0
+    wheel_loader: 6.0
+    backhoe_loader: 6.0
+    dozer: 5.0
+    compactor: 4.0
+    grader: 5.0
+    dump_truck: 5.0
+    mobile_crane: 10.0
+
+rules:                       # doc 2.6
+  cooldown_seconds: 30
+  escalate_after_seconds: 120
+  clip_before_seconds: 3
+  clip_after_seconds: 3
+  photos_per_event: 3
+  severity:
+    no_helmet: urgent
+    in_machine_danger_zone: urgent
+    no_vest: standard
+    in_restricted_zone: standard
+
+delivery:                    # doc 3.3
+  hub_url: http://hub.local:8000
+  ntfy_url: http://hub.local:8080
+  ntfy_topic: site-alerts
+  queue_dir: /data/queue
+  retry_seconds: 10
+
+node:
+  target_fps: 5
+  buzzer_gpio: 18
+  evidence_dir: /data/evidence
+
+pseudo_label:                # doc 4.2, used only in training/
+  keep_confidence: 0.5
+  review_range: [0.25, 0.5]
+  operator_inside_fraction: 0.7
