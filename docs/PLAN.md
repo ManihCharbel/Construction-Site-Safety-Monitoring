@@ -13,7 +13,7 @@ Weeks are numbered, not dated. The dated schedule is kept by the team lead outsi
 - **h** is a rough estimate in hours, including testing and review fixes.
 - **CP** marks the critical path: a delay here delays the final demo.
 
-Hours per member: A 75, B 77, C 74 (about 226 in total). Each member has one deep track plus work in another area, so nobody owns only the hard or only the easy parts:
+Hours per member: A 77, B 77, C 74 (about 228 in total). Each member has one deep track plus work in another area, so nobody owns only the hard or only the easy parts:
 
 - **A:** detector data and training, PPE model accuracy, ground truth and metrics; also the officer web app and dashboard.
 - **B:** node pipeline (gate, crops, tri-state rule, geometry, machine activity), Pi bring-up and benchmarks; also label review.
@@ -29,7 +29,7 @@ Hours per member: A 75, B 77, C 74 (about 226 in total). Each member has one dee
 
 All test video comes from the internet, from clips whose licence allows reuse or whose owner gave permission. Nothing is filmed by the team. Every metric in the doc's Evaluation section is still reported:
 
-- **Detector:** scored on the public test splits of Peru Construction and Construction Site Safety, which their authors labeled by hand (S1-3).
+- **Detector:** scored on the public test splits of Peru Construction and Construction Site Safety, which their authors labeled by hand (S1-3). The fine-tuned model is compared with two baselines that need no training: stock YOLO26n and YOLOE-26n with our class names as text prompts (S1-10).
 - **PPE model choice:** scored automatically on the Construction Site Safety helmet and vest labels, plus a visual check on crops from the test videos (S2-1).
 - **Events:** the test videos are watched once and every violation is written down with its start and end time (S5-2).
 - **False alarms:** every alert that does not match a written-down violation, divided by the hours of video.
@@ -68,6 +68,7 @@ Exit: person and machine recall measured on hand-labeled images; Pi frame rate n
 | S1-7 | Pi bring-up: Raspberry Pi OS, Docker, camera test, `ncnn` Python; stock YOLO26n at 640 px for 10 minutes | B | `docs/pi-setup.md`, `docs/benchmarks.md` Pi section | ms per frame, memory and temperature over 10 minutes recorded | S0-5 delivered | 6 | CP |
 | S1-8 | PPE candidates on the Pi at 256 px, batch 8; estimate full pipeline frame rate; close O8 with S2-1 | B | `docs/benchmarks.md` rows; O8 entry in `docs/decisions.md` | Chosen PPE model named with its measured speed and accuracy | S1-7, S0-8, S2-1 | 4 | CP |
 | S1-9 | INT8 quantization (doc 3.2 lever): quantize the detector with NCNN using about 200 training images for calibration; same for the chosen PPE model; FP32 kept as the reference | A | INT8 `.param`/`.bin` in Drive `weights/`; `training/quantize.py`; FP32 vs INT8 table in `docs/benchmarks.md` | Speed on the Pi and person recall, machine recall and mAP@0.5 on the S1-3 test set reported for FP32 and INT8; INT8 is used only if person recall drops by 2 points or less, otherwise FP32 stays and the result is recorded in `docs/decisions.md` | S1-6, S1-8, S1-3 | 6 | CP |
+| S1-10 | Zero-shot detector baseline: YOLOE-26n with our class names as text prompts, no training, exported to ONNX and NCNN (see `docs/decisions.md`) | A | `training/yoloe_baseline.py`; three-detector table in `training/RESULTS.md` | Person recall, per-machine recall and mAP@0.5 on the S1-3 test set reported for stock YOLO26n, YOLOE-26n and the fine-tuned YOLO26n; YOLOE-26n ms per frame on the Pi | S1-3, S1-5 | 2 | |
 
 ## Stage 2: PPE module (Weeks 2 to 3)
 
