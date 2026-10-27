@@ -49,6 +49,15 @@ Choices the doc leaves open. They are defaults so work can start, not D-numbers.
 - Date: pending team agreement.
 - Agreed by: pending.
 
+### YOLOE-26n as a zero-shot detector baseline (proposed)
+- Decision: add YOLOE-26n (Ultralytics, open vocabulary) as a second detector baseline next to stock YOLO26n. Our class names from `configs/default.yaml` are given as text prompts, with no training, then baked in and exported to ONNX/NCNN. It is a baseline only; the deployed detector stays the fine-tuned YOLO26n (D24) unless the team decides otherwise from the results.
+- Why: a check of public models found none with people plus separate machine types, a usable licence, offline weights and a Pi-sized model. The closest, yihong1120 Construction-Hazard-Detection, has a single "machinery" class. YOLOE-26n can name each machine type without training and is about the size of YOLO26n (3.9 M parameters, 6.1 GFLOPs), so it shows whether fine-tuning is worth it.
+- Source: `yoloe-26n-seg.pt` in the Ultralytics assets release v8.4.0 (github.com/ultralytics/assets); text prompts use the MobileCLIP text encoder from the same release, downloaded once on a laptop. The exported model needs no internet.
+- Licence: AGPL-3.0 (Ultralytics and the upstream THU-MIG/yoloe repository), the same as YOLO26n (O1). The licences of its pre-training datasets were not checked.
+- Instead of: stock YOLO26n as the only detector baseline, which finds no machines.
+- Date: 2026-10-27, proposed.
+- Agreed by: pending.
+
 ### O8 PPE model
 - Decision: pending. Chosen in S1-8 from accuracy (S2-1) and Pi speed.
 - Candidates: Vinayakmane47 PPE_detection_YOLO (MIT), keremberke yolov8n-hard-hat (no licence stated), SH17 weights (CC BY-NC-SA 4.0).
