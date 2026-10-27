@@ -42,9 +42,9 @@ Choices the doc leaves open. They are defaults so work can start, not D-numbers.
 
 ## Log
 
-### D25 Test data: public test splits and internet videos (proposed)
-- Decision: the detector is scored on the hand-labeled test splits of Peru Construction and Construction Site Safety. Event-level metrics use internet construction videos whose licence allows reuse or whose owner gave permission; the team does not film staged video. Ground distances are estimated from objects of known size, with image-space zones as the fallback.
-- Why: a one-month course project cannot afford to draw boxes on hundreds of frames or to stage and film scenarios; the public splits are already hand-labeled and are never used for training.
+### D25 Test data: public hand-labeled datasets and internet videos (proposed)
+- Decision: the detector is trained on CS_Detection only and scored on all of Peru Construction and Construction Site Safety, which their authors labeled by hand; neither is used for training. Peru is the main test because it comes from fixed site cameras; recall is reported by object size, and the Construction Site Safety images that show a construction site are scored separately. If the detector does poorly on far workers, whole Peru cameras may be moved into training as a fallback, recorded here first. Event-level metrics use internet construction videos whose licence allows reuse or whose owner gave permission; the team does not film staged video. Ground distances are estimated from objects of known size, with image-space zones as the fallback.
+- Why: a one-month course project cannot afford to draw boxes on hundreds of frames or to stage and film scenarios; the two public datasets are already hand-labeled. Keeping them out of training entirely makes the test a true new-site test, avoids near-duplicate video frames on both sides of a split (Peru frames come from video of four fixed cameras), and costs little: together they are about 6% of the size of CS_Detection.
 - Instead of: a few hundred hand-labeled frames from our own cameras (doc Section 4.1) and staged video (doc Sections 4.4 and 5).
 - Date: pending team agreement.
 - Agreed by: pending.
