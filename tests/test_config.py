@@ -36,3 +36,44 @@ def test_vote_threshold_cannot_exceed_window(tmp_path):
     bad.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     with pytest.raises(ConfigError, match="required_flags"):
         load_config(bad)
+
+
+def write(tmp_path, cfg):
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return path
+
+
+def test_misspelt_key_is_rejected(tmp_path):
+    cfg = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    cfg["rules"]["cooldown_second"] = cfg["rules"].pop("cooldown_seconds")
+    with pytest.raises(ConfigError, match="unknown keys in rules"):
+        load_config(write(tmp_path, cfg))
+
+
+def test_unknown_section_is_rejected(tmp_path):
+    cfg = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    cfg["tracker"] = {"type": "bytetrack"}
+    with pytest.raises(ConfigError, match="unknown sections"):
+        load_config(write(tmp_path, cfg))
+
+
+def test_severity_must_cover_every_event_type(tmp_path):
+    cfg = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    del cfg["rules"]["severity"]["no_vest"]
+    with pytest.raises(ConfigError, match="rules.severity"):
+        load_config(write(tmp_path, cfg))
+
+
+def test_severity_tier_must_exist(tmp_path):
+    cfg = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    cfg["rules"]["severity"]["no_vest"] = "critical"
+    with pytest.raises(ConfigError, match="unknown tiers"):
+        load_config(write(tmp_path, cfg))
+
+
+def test_danger_radius_must_name_a_detector_class(tmp_path):
+    cfg = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    cfg["geometry"]["danger_radius_m"]["forklift"] = 5.0
+    with pytest.raises(ConfigError, match="forklift"):
+        load_config(write(tmp_path, cfg))

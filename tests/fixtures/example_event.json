@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "event_id": "cam1-20261027-104209-001",
+  "camera_id": "cam1",
+  "type": "no_helmet",
+  "severity": "urgent",
+  "zone": null,
+  "first_seen": "2026-10-27T10:42:07.200+00:00",
+  "confirmed_at": "2026-10-27T10:42:09.000+00:00",
+  "last_seen": "2026-10-27T10:42:31.400+00:00",
+  "box": [412.0, 180.0, 488.0, 390.0],
+  "evidence": {
+    "first_photo": "first.jpg",
+    "clearest_photo": "clearest.jpg",
+    "last_photo": "last.jpg",
+    "clip": "clip.mp4"
+  }
+}
