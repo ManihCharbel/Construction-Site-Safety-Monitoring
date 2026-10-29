@@ -2,8 +2,13 @@
 # label trees that already carry the pseudo-labels (training/notebooks/pseudo_label.ipynb).
 #
 # Class ids: CS_Detection's 11 machine classes keep their ids 0-10 and person is 11, so
-# CS_Detection labels need no renumbering. Construction_workers' Worker (0) is renumbered to
-# 11 by pseudo_label_machines.py --remap 0:11.
+# CS_Detection labels need no renumbering. Construction_workers' Worker (0) and
+# Construction-PPE's person (0) are renumbered to 11 by pseudo_label_machines.py --remap 0:11.
+#
+# Where the people come from: CS_Detection shows machines and few people (its people are
+# pseudo-labelled so the few there are not learned as background). Construction-PPE gives
+# close-up people, about a quarter without a helmet; Construction_workers gives workers at
+# site distance.
 #
 # Proposed, not yet decided (S1-4): truck and cement_truck are kept as classes. Dropping them
 # would teach the model that trucks are background. If kept, configs/default.yaml
@@ -24,3 +29,10 @@ sources:
     # checked. Unlabelled workers would teach the model to ignore people, so they are left
     # out until someone looks.
     drop_empty: true
+  construction_ppe:
+    # cleaned by training/prepare_construction_ppe.py; its test split is
+    # trained on too, since the detector is tested on Peru and the CS_Detection test split
+    splits: {train: train, valid: valid, test: valid}
+    # images still without a box after pseudo-labelling are kept as negatives; the S1-2
+    # spot check looks at them
+    drop_empty: false
