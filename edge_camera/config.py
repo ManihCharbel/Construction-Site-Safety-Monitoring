@@ -66,6 +66,24 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
     "node": frozenset({"target_fps", "buzzer_gpio", "evidence_dir"}),
     # Read only by training/; optional for nodes.
     "pseudo_label": frozenset({"keep_confidence", "review_range", "operator_inside_fraction"}),
+    "dataset_cleaning": frozenset(
+        {
+            "black_level",
+            "tilt_sliver_min_run_px",
+            "tilt_sliver_min_cross_px",
+            "tilt_min_corners",
+            "tilt_hull_fill",
+            "same_orientation_corr",
+            "dark_mean",
+            "washed_mean",
+            "low_std",
+            "noise_sp_frac",
+            "near_dup_hamming",
+            "near_dup_corr",
+            "drop_name_patterns",
+            "video_name_pattern",
+        }
+    ),
 }
 
 
