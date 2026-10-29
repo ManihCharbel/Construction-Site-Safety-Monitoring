@@ -41,11 +41,12 @@ Datasets, weights and footage are not in this repo. See "Data, weights and foota
 
 ## Data attribution
 
-Detector training data, all CC BY 4.0:
+Detector data:
 
-- CS_Detection (Roboflow Universe), 27,562 images of construction machines.
-- Peru Construction (OpenConstruction), 1,046 images of equipment and workers.
-- Construction Site Safety (Roboflow Universe), 717 images.
+- CS_Detection (Roboflow Universe, CC BY 4.0): construction machines, for training.
+- Construction_workers (Roboflow Universe, CC BY 4.0): workers on construction sites, for training.
+- Construction-PPE (Ultralytics, AGPL-3.0): workers with and without PPE, for training.
+- Peru Construction (Universidad de Lima, CC BY 4.0), 1,046 images of equipment and workers: test only.
 
 PPE detection uses a published model chosen in Stage 2 (open decision O8). Licences are listed in `training/README.md` and `docs/decisions.md`.
 

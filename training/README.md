@@ -6,9 +6,10 @@ Runs in Google Colab or Kaggle, never on the Pi. Data is read from the shared Dr
 
 | Dataset | Images | Licence | Use |
 |---|---|---|---|
-| CS_Detection ([Roboflow Universe](https://universe.roboflow.com/consturctionsite-28p25/cs_detection-inadd)), v2 export | 10,327 after cleaning (75,112 files, 12,234 distinct photos) | CC BY 4.0 | **Training only.** Machines; person labels added by pseudo-labelling (S1-1). Cleaned with `clean_cs_detection.py` |
+| CS_Detection ([Roboflow Universe](https://universe.roboflow.com/consturctionsite-28p25/cs_detection-inadd)), v2 export | 10,327 after cleaning (75,112 files, 12,234 distinct photos) | CC BY 4.0 | **Training only.** Machines, few people; person labels added by pseudo-labelling (S1-1). Cleaned with `clean_cs_detection.py` |
 | Peru Construction: "Dataset on object identification training in a construction site", Del Savio et al., Universidad de Lima, 2021 ([repository](https://repositorio.ulima.edu.pe/handle/20.500.12724/13359), DOI 10.26439/ulima.datasets.13359) | 1,046 | CC BY 4.0 | **Test only.** Main detector test (fixed site cameras) |
-| Construction Site Safety ([Roboflow Universe](https://universe.roboflow.com/trafik-nesneleri/construction-site-safety-eipvn)) | 717 | CC BY 4.0 | **Test only.** Second detector test; PPE candidate test (S2-1) |
+| Construction_workers ([Roboflow Universe](https://universe.roboflow.com/construction/construction-bowib), version 1) | 1,471 (360 with empty label files, left out) | CC BY 4.0 | **Training only.** Workers at site distance (hand-labelled `Worker`, becomes `person`); machines added by the teacher |
+| Construction-PPE ([Ultralytics](https://docs.ultralytics.com/datasets/detect/construction-ppe), Dalvi et al., 2025) | 1,026 after cleaning (1,416 published) | AGPL-3.0 | **Training only**: close-ups, about a quarter without a helmet; missing people added by pseudo-labelling. Cleaned with `prepare_construction_ppe.py`. Its PPE labels are the PPE candidate test (S2-1) |
 
 Rules: train on original images only, never Roboflow's augmented or pre-rotated export; MOCS and ACID are research-only and are not used; test images are hand-labeled, never pseudo-labeled.
 
@@ -22,15 +23,26 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
   ```
 
   Output: `<dir>/clean` (YOLO layout with `data.yaml`), `<dir>/removed/<reason>`, `<dir>/manifest.csv` (one row per photo: kept or removed, why, which copy was used) and `<dir>/summary.json` (counts and the checks re-run on the output).
-- `pseudo_label.py` (S1-1)
+- `pseudo_label.py` (S1-1): adds COCO YOLO person boxes. With `--person-class` it fills in the people a dataset forgot to box without repeating the ones it has (Construction-PPE).
+- `prepare_construction_ppe.py`: cleans Construction-PPE for detector training (rule 5): removes tilted copies (none has an untilted copy left), near-duplicates and photos matching a test set, and crops letterbox bars off and moves the boxes to match. Thresholds are shared with `clean_cs_detection.py` under `dataset_cleaning`; hand decisions go in `cleaning/construction_ppe_overrides.csv`.
+
+  ```
+  python training/prepare_construction_ppe.py --zip <construction-ppe.zip> --out <dir> \
+      --test-set peru=<peru folder> --test-set cs_detection_test=<clean>/test/images \
+      --training-set cs_detection_train=<clean>/train/images
+  ```
+
+  Output: `<dir>/clean` (YOLO layout), `<dir>/removed/<reason>`, `<dir>/manifest.csv` (one row per image: decision, reason and every measurement) and `<dir>/summary.json`.
+- `review_cleaning.py`: an offline HTML page of every kept and removed image with its boxes, grouped by decision, with the line to paste into the overrides file to reverse one (`--zip <zip> --out <dir>`).
+- `eda_cleaning.py`: charts comparing the kept images with the removed ones (decisions, splits, image size, brightness, tilt, person size, people per image, person position), sample photos per decision, and `tables.json` with the numbers (`--out <dir>`; needs matplotlib).
 - `train_detector.py`: trains a YOLO detector from a settings file in `configs/` (`teacher.yaml`: the YOLO26m machine teacher for pseudo-labelling). It saves to Drive and resumes a dropped Colab session from the last checkpoint.
 - `evaluate_detector.py`: scores any detector on a labelled test set with `eval/detection_metrics.py`. It reports precision, recall (with a 95% interval), F1, mAP@0.5, mAP@0.5:0.95, recall by object size and a confusion matrix, as JSON plus a Markdown table. With `--zero-shot` it scores YOLOE-26n with our class names as text prompts (S1-10), using the same rules. Class mappings for each test set are in `configs/eval/`. Accuracy is not reported: detection has no true negatives, so it is not defined.
-- `pseudo_label_machines.py`: adds the teacher's machine boxes to a dataset, for every machine not already boxed. It fills in machines missing from CS_Detection and labels the machines in Construction_workers. Borderline boxes go to a review list (S1-2). Thresholds are under `pseudo_label_machines` in `configs/default.yaml`.
+- `pseudo_label_machines.py`: adds the teacher's machine boxes to a dataset, for every machine not already boxed. It fills in machines missing from CS_Detection and labels the machines in Construction_workers and Construction-PPE. Borderline boxes go to a review list (S1-2). Thresholds are under `pseudo_label_machines` in `configs/default.yaml`.
 - `build_training_set.py`: merges the pseudo-labelled datasets into one training set, laid out as described in `configs/training_set.yaml`. It has train and valid splits only, because test images must be hand-labelled (rule 6).
 - `export.py`, `parity_check.py` (S1-6)
 
 ## Notebooks (Colab), in order
 
 1. `notebooks/train_teacher.ipynb`: trains the YOLO26m machine teacher on the clean CS_Detection, then scores it and the YOLOE zero-shot baseline on the clean CS_Detection test split and on Peru Construction.
-2. `notebooks/pseudo_label.ipynb`: adds person boxes to CS_Detection (COCO YOLO) and machine boxes from the teacher to CS_Detection and Construction_workers, then builds the training set.
+2. `notebooks/pseudo_label.ipynb`: adds person boxes to CS_Detection and the missing ones to Construction-PPE (COCO YOLO), machine boxes from the teacher to all three datasets, then builds the training set.
 3. `notebooks/finetune_detector.ipynb`: fine-tunes YOLO26n on that set (S1-5). It then scores the fine-tuned model, stock COCO YOLO26n and YOLOE-26n zero-shot by the same rules on Peru and the CS_Detection test split, and runs the S1-5 person-recall check.
