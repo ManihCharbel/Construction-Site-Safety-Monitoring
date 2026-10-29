@@ -1,0 +1,26 @@
+# Clean CS_Detection test split (training/clean_cs_detection.py output). Same classes as the model.
+name: CS_Detection clean test split
+dataset_names: [backhoe_loader, cement_truck, compactor, dozer, dump_truck, excavator, grader,
+                mobile_crane, tower_crane, truck, wheel_loader]
+map:
+  backhoe_loader: backhoe_loader
+  cement_truck: cement_truck
+  compactor: compactor
+  dozer: dozer
+  dump_truck: dump_truck
+  excavator: excavator
+  grader: grader
+  mobile_crane: mobile_crane
+  tower_crane: tower_crane
+  truck: truck
+  wheel_loader: wheel_loader
+# CS_Detection labels no people, so a model's person boxes cannot be scored here (they would
+# all count as false alarms) and are dropped. Person recall is measured on Peru.
+not_labelled: [person]
+# Classes the model is asked for in zero-shot mode, and the text prompt for each (default:
+# the name with spaces).
+model_classes: [backhoe_loader, cement_truck, compactor, dozer, dump_truck, excavator, grader,
+                mobile_crane, tower_crane, truck, wheel_loader, person]
+prompts:
+  cement_truck: concrete mixer truck
+  compactor: road roller compactor

@@ -83,6 +83,11 @@ pseudo_label:                # doc 4.2, used only in training/
   review_range: [0.25, 0.5]
   operator_inside_fraction: 0.7
 
+pseudo_label_machines:       # teacher machine boxes, used only by training/pseudo_label_machines.py
+  keep_confidence: 0.5       # added to the labels at or above this
+  review_range: [0.25, 0.5]  # listed for hand review (S1-2), not added
+  existing_box_iou: 0.5      # overlapping an existing box this much: already labelled, not added
+
 dataset_cleaning:            # rule 5, used only by training/clean_cs_detection.py; each value checked on sample grids
   black_level: 12            # max-channel value counted as rotation padding, after a 5x5 median
   tilt_sliver_min_run_px: 6  # black run along one edge from a corner ...
