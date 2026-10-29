@@ -9,6 +9,11 @@ person boxes are added:
   the cab (`pseudo_label.operator_inside_fraction`);
 - boxes inside `pseudo_label.review_range` are not kept but listed for hand review (S1-2).
 
+A dataset that already labels some people (Construction-PPE, whose Person boxes miss some
+workers) is run with `--person-class`: its existing boxes of that class are people already
+labelled, a candidate overlapping one by `pseudo_label.existing_person_iou` or more is not
+added again, and the added boxes use that class id.
+
 Original label files are never changed. The output is a copy of the label tree with the
 person lines appended, plus a review list and stats for training/RESULTS.md.
 
@@ -74,6 +79,7 @@ class Decision:
     kept: list[Candidate] = field(default_factory=list)
     operators: list[Candidate] = field(default_factory=list)
     review: list[Candidate] = field(default_factory=list)
+    already_labelled: list[Candidate] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -81,6 +87,7 @@ class Stats:
     images: int = 0
     images_with_person: int = 0
     persons_added: int = 0
+    already_labelled: int = 0
     operators_dropped: int = 0
     review_boxes: int = 0
     review_images: int = 0
@@ -97,18 +104,31 @@ def inside_fraction(inner: NormBox, outer: NormBox) -> float:
     return ix * iy / inner.area
 
 
+def iou(a: NormBox, b: NormBox) -> float:
+    ix = max(0.0, min(a.x2, b.x2) - max(a.x1, b.x1))
+    iy = max(0.0, min(a.y2, b.y2) - max(a.y1, b.y1))
+    inter = ix * iy
+    union = a.area + b.area - inter
+    return inter / union if union > 0 else 0.0
+
+
 def decide(
     candidates: list[Candidate],
     machines: list[NormBox],
     keep_confidence: float,
     review_range: tuple[float, float],
     operator_inside_fraction: float,
+    people: list[NormBox] | None = None,
+    existing_person_iou: float = 1.0,
 ) -> Decision:
-    """Sort one image's person candidates into kept, operator and review lists."""
+    """Sort one image's person candidates into kept, operator and review lists. A
+    candidate on a person already labelled (`people`) is set aside, whatever its score."""
     low, high = review_range
     out = Decision()
     for cand in candidates:
-        if any(inside_fraction(cand.box, m) >= operator_inside_fraction for m in machines):
+        if any(iou(cand.box, p) >= existing_person_iou for p in people or []):
+            out.already_labelled.append(cand)
+        elif any(inside_fraction(cand.box, m) >= operator_inside_fraction for m in machines):
             # An operator inside a machine is never a worker on foot, whatever the score.
             if cand.confidence >= low:
                 out.operators.append(cand)
@@ -161,12 +181,21 @@ def read_class_count(data: Path) -> int:
     return len(names)
 
 
-def run(data: Path, out: Path, model_name: str, batch: int, cfg: dict) -> Stats:
+def run(
+    data: Path,
+    out: Path,
+    model_name: str,
+    batch: int,
+    cfg: dict,
+    existing_person_class: int | None = None,
+) -> Stats:
     from ultralytics import YOLO
 
     pl = cfg["pseudo_label"]
     low, high = pl["review_range"]
-    person_class = read_class_count(data)
+    person_class = (
+        read_class_count(data) if existing_person_class is None else existing_person_class
+    )
     model = YOLO(model_name)
     coco_person = next(k for k, v in model.names.items() if v == "person")
 
@@ -187,10 +216,12 @@ def run(data: Path, out: Path, model_name: str, batch: int, cfg: dict) -> Stats:
                 src = label_path_for(image)
                 if src.exists():
                     original = src.read_text(encoding="utf-8").splitlines()
-                    machines = [box for _, box in read_labels(src)]
+                    labelled = read_labels(src)
                 else:
                     stats.missing_label_files += 1
-                    original, machines = [], []
+                    original, labelled = [], []
+                people = [b for c, b in labelled if c == existing_person_class]
+                machines = [b for c, b in labelled if c != existing_person_class]
                 candidates = [
                     Candidate(NormBox(*map(float, xyxy)), float(conf))
                     for xyxy, conf in zip(
@@ -203,8 +234,11 @@ def run(data: Path, out: Path, model_name: str, batch: int, cfg: dict) -> Stats:
                     pl["keep_confidence"],
                     (low, high),
                     pl["operator_inside_fraction"],
+                    people,
+                    pl["existing_person_iou"],
                 )
                 stats.persons_added += len(decision.kept)
+                stats.already_labelled += len(decision.already_labelled)
                 stats.operators_dropped += len(decision.operators)
                 stats.review_boxes += len(decision.review)
                 stats.images_with_person += bool(decision.kept)
@@ -225,6 +259,7 @@ def run(data: Path, out: Path, model_name: str, batch: int, cfg: dict) -> Stats:
         "keep_confidence": pl["keep_confidence"],
         "review_range": [low, high],
         "operator_inside_fraction": pl["operator_inside_fraction"],
+        "existing_person_iou": pl["existing_person_iou"],
         **asdict(stats),
     }
     (out / "stats.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -233,17 +268,24 @@ def run(data: Path, out: Path, model_name: str, batch: int, cfg: dict) -> Stats:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Add pseudo-labelled person boxes (S1-1)")
-    parser.add_argument("--data", type=Path, required=True, help="CS_Detection root (data.yaml)")
+    parser.add_argument("--data", type=Path, required=True, help="dataset root (data.yaml)")
     parser.add_argument("--out", type=Path, required=True, help="where the new label tree goes")
     parser.add_argument("--config", type=Path, default=ROOT / "configs" / "default.yaml")
     parser.add_argument("--model", default="yolo26x.pt", help="large COCO-pretrained YOLO")
     parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument(
+        "--person-class",
+        type=int,
+        help="class id of the people the dataset already labels; added boxes use it too",
+    )
     args = parser.parse_args(argv)
 
     data, out = args.data.resolve(), args.out.resolve()
     if out == data or data in out.parents:
         raise SystemExit("--out must be outside --data so original labels are never touched")
-    stats = run(args.data, args.out, args.model, args.batch, load_config(args.config))
+    stats = run(
+        args.data, args.out, args.model, args.batch, load_config(args.config), args.person_class
+    )
     print(json.dumps(asdict(stats), indent=2))
     return 0
 
