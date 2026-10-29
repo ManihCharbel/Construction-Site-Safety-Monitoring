@@ -140,6 +140,32 @@ def near_duplicate_pairs(
     return pairs
 
 
+def reference_matches(
+    hashes: np.ndarray,
+    thumbs: np.ndarray,
+    ref_hashes: np.ndarray,
+    ref_thumbs: np.ndarray,
+    cfg: dict,
+) -> dict[int, int]:
+    """For each image (n x 4 dHash turns) that shows the same shot as a reference image
+    (m x 4), the position of its best-matching reference. Same test as near_duplicate_pairs,
+    across two sets instead of within one; used to keep test photos out of training."""
+    if not len(hashes) or not len(ref_hashes):
+        return {}
+    lut = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
+    out: dict[int, int] = {}
+    for s in range(0, len(hashes), 400):
+        x = hashes[s : s + 400, :, None] ^ ref_hashes[None, :, 0][None]
+        d = lut[x.view(np.uint8).reshape(*x.shape, 8)].sum(-1).min(1)
+        for a in np.unique(np.nonzero(d <= cfg["near_dup_hamming"])[0]):
+            a = int(a)
+            refs = np.nonzero(d[a] <= cfg["near_dup_hamming"])[0]
+            scores = [best_corr(thumbs[a + s], ref_thumbs[r]) for r in refs]
+            if max(scores) >= cfg["near_dup_corr"]:
+                out[a + s] = int(refs[int(np.argmax(scores))])
+    return out
+
+
 def dedupe_and_split(photos: list[Photo], rows: list[dict], thumbs: np.ndarray, cfg: dict) -> None:
     """Keep one photo per set of near-identical shots, and put every near-duplicate cluster
     and every video in one split (the one most of its photos were in; ties go to train), so

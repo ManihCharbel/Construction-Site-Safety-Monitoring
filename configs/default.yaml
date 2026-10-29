@@ -89,7 +89,7 @@ pseudo_label_machines:       # teacher machine boxes, used only by training/pseu
   review_range: [0.25, 0.5]  # listed for hand review (S1-2), not added
   existing_box_iou: 0.5      # overlapping an existing box this much: already labelled, not added
 
-dataset_cleaning:            # rule 5, used only by training/clean_cs_detection.py; each value checked on sample grids
+dataset_cleaning:            # rule 5, used by training/clean_cs_detection.py and prepare_construction_ppe.py; each value checked on sample grids
   black_level: 12            # max-channel value counted as rotation padding, after a 5x5 median
   tilt_sliver_min_run_px: 6  # black run along one edge from a corner ...
   tilt_sliver_min_cross_px: 2  # ... and at least this along the other edge
@@ -106,3 +106,5 @@ dataset_cleaning:            # rule 5, used only by training/clean_cs_detection.
     incomplete_labels_cctv: '^frame_\d+_jpg'   # toll-gate CCTV: most vehicles unlabelled
     licence_risk_stock_photo: '(istockphoto|stock-photo|shutterstock|alamy|dreamstime|depositphotos|123rf|gettyimages)'
   video_name_pattern: '^(truck\d+_mp4|truck-\d+-\d+_mp4|truck_\d+_mp4)'  # frames of one video stay in one split
+  letterbox_jpeg_quality: 95  # re-encoding a photo after its letterbox bars are cropped off
+  orientation_hint_max_gap: 3.0  # head-to-vest distance in head sizes, for the turned-photo hint in review
