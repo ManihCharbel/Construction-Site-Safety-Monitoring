@@ -85,6 +85,8 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "near_dup_corr",
             "drop_name_patterns",
             "video_name_pattern",
+            "letterbox_jpeg_quality",
+            "orientation_hint_max_gap",
         }
     ),
 }

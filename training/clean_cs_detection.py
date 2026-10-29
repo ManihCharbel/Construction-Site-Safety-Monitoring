@@ -220,9 +220,10 @@ def write_outputs(
     return manifest
 
 
-def verify(out: Path, cfg: dict) -> dict:
-    """Re-read clean/ from disk and check it, independently of the decisions above."""
-    clean = out / "clean"
+def verify(clean: Path, cfg: dict, allow_empty: bool = False) -> dict:
+    """Re-read a cleaned YOLO folder (train, valid, test) from disk and check it,
+    independently of the decisions that made it. `allow_empty`: images with no boxes are
+    not a problem (people still to be pseudo-labelled)."""
     nc = yaml.safe_load((clean / "data.yaml").read_text(encoding="utf-8"))["nc"]
     problems: Counter[str] = Counter()
     items = []
@@ -244,7 +245,7 @@ def verify(out: Path, cfg: dict) -> dict:
                 for x in (clean / split / "labels" / f"{p.stem}.txt").read_text().splitlines()
                 if x.split()
             ]
-            if not lines:
+            if not lines and not allow_empty:
                 problems["empty_label"] += 1
             for v in lines:
                 if len(v) != 5 or not 0 <= int(v[0]) < nc:
@@ -308,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
         "photos": len(photos),
         "clean": dict(Counter(m["final_split"] for m in manifest if m["status"] == "clean")),
         "removed": dict(Counter(m["reason"] for m in manifest if m["status"] == "removed")),
-        "verify": verify(args.out, cfg),
+        "verify": verify(args.out / "clean", cfg),
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
