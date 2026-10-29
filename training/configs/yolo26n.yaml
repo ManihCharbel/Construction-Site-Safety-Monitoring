@@ -1,0 +1,21 @@
+# The node detector (S1-5): YOLO26n fine-tuned from COCO weights on the merged training set
+# (training/configs/training_set.yaml), tuned for recall (D4). Exported to NCNN for the Pi (S1-6).
+model: yolo26n.pt
+train:
+  epochs: 120
+  patience: 25
+  imgsz: 640                 # the node runs at 640 (configs/default.yaml detector.input_size)
+  batch: 32
+  workers: 4
+  seed: 0
+  cos_lr: true
+  # Same augmentation as the teacher: no rotation or vertical flip for fixed cameras.
+  degrees: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  mosaic: 1.0
+  close_mosaic: 10
+  hsv_h: 0.015
+  hsv_s: 0.7
+  hsv_v: 0.4
+  scale: 0.7                 # wider zoom range than the default 0.5: site cameras see small, far machines
