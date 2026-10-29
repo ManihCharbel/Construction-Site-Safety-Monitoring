@@ -1,6 +1,6 @@
 # Machine teacher for pseudo-labelling (runs in Colab only, never on the Pi). A larger model
-# than the node's YOLO26n: it labels machines in Construction_workers and fills in boxes
-# missing from CS_Detection, and its labels are reviewed before use.
+# than the node's YOLO26n: it labels machines in Construction_workers and Construction-PPE and
+# fills in boxes missing from CS_Detection, and its labels are reviewed before use.
 model: yolo26m.pt            # COCO-pretrained start
 train:
   epochs: 80
