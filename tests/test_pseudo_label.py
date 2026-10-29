@@ -81,3 +81,20 @@ def test_images_and_labels_are_paired_like_roboflow_exports(tmp_path):
     images = list(find_images(tmp_path))
     assert [p.name for p in images] == ["train_1.jpg", "valid_1.jpg"]
     assert label_path_for(images[0]) == tmp_path / "train" / "labels" / "train_1.txt"
+
+
+def test_person_already_labelled_is_not_added_again():
+    labelled = NormBox(0.70, 0.40, 0.76, 0.60)
+    same = Candidate(NormBox(0.71, 0.41, 0.76, 0.61), 0.90)
+    missing = Candidate(NormBox(0.20, 0.70, 0.26, 0.90), 0.90)
+    d = decide([same, missing], [], KEEP, REVIEW, OPERATOR, [labelled], 0.5)
+    assert d.already_labelled == [same]
+    assert d.kept == [missing]
+
+
+def test_people_are_not_treated_as_machines_when_their_class_is_given():
+    # A labelled person must not turn a worker standing in front of them into an operator.
+    labelled = NormBox(0.30, 0.20, 0.60, 0.90)
+    in_front = Candidate(NormBox(0.40, 0.40, 0.50, 0.85), 0.80)
+    d = decide([in_front], [], KEEP, REVIEW, OPERATOR, [labelled], 0.5)
+    assert d.kept == [in_front] and not d.operators

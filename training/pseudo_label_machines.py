@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from edge_camera.config import load_config  # noqa: E402
-from training.pseudo_label import NormBox, find_images, label_path_for  # noqa: E402
+from training.pseudo_label import NormBox, find_images, iou, label_path_for  # noqa: E402
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,14 +51,6 @@ class Stats:
     review_boxes: int = 0
     review_images: int = 0
     missing_label_files: int = 0
-
-
-def iou(a: NormBox, b: NormBox) -> float:
-    ix = max(0.0, min(a.x2, b.x2) - max(a.x1, b.x1))
-    iy = max(0.0, min(a.y2, b.y2) - max(a.y1, b.y1))
-    inter = ix * iy
-    union = a.area + b.area - inter
-    return inter / union if union > 0 else 0.0
 
 
 def decide(
