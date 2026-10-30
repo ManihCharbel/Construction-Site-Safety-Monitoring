@@ -40,7 +40,7 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
 - `pseudo_label_machines.py`: adds the teacher's machine boxes to a dataset, for every machine not already boxed. It fills in machines missing from CS_Detection and labels the machines in Construction_workers and Construction-PPE. Borderline boxes go to a review list (S1-2). Thresholds are under `pseudo_label_machines` in `configs/default.yaml`.
 - `build_training_set.py`: merges the pseudo-labelled datasets into one training set, laid out as described in `configs/training_set.yaml`. It has train and valid splits only, because test images must be hand-labelled (rule 6).
 - `notebook_data.py`: lets the notebooks run on Colab or Kaggle. It finds each dataset by its zip name, as a zip on Drive or as a Kaggle dataset (zipped or unzipped), copies it to the local disk, finds earlier notebooks' weights, and brings back an earlier Kaggle run's checkpoints so training resumes.
-- `spot_check.py` (S1-2): draws every box on 200 random training-set images, spread evenly over the source datasets, as an offline HTML page with a sheet to fill in (objects missed, boxes invented per image); `score` turns the filled sheet into miss and invent rates per source, checked against `pseudo_label.spot_check_max_rate`. Runs on a laptop:
+- `spot_check.py` (S1-2): draws every box on 200 random training-set images, spread evenly over the source datasets, as an offline HTML page with a sheet to fill in: per image, people and machines missed and boxes invented, each counted apart (`people_missed`, `people_invented`, `machines_missed`, `machines_invented`). `score` turns the filled sheet into miss and invent rates per source for people, machines and both, checked against `pseudo_label.spot_check_max_rate`; a sheet from before the split (one `missed` and one `invented` column) still scores. Runs on a laptop:
 
   ```
   python training/spot_check.py sample --set train_set_v1.zip --out data/spot_check
@@ -63,6 +63,11 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
 
   ```
   python training/plot_results.py --results <results/detector> <results/teacher> --out data/reports/detector_charts
+  ```
+- `plot_video_check.py` (S1-5, S1-10): once a `video_check.py` run's sheets are filled in, draws `people.png` and `machines.png`, each comparing the fine-tuned model with the two baselines: miss and invent rate over all clips, and miss rate per clip. Same colours as `plot_results.py`:
+
+  ```
+  python training/plot_video_check.py --check data/video_check_all --out data/reports/video_check_charts
   ```
 - `export.py`, `parity_check.py` (S1-6)
 

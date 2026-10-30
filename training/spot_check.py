@@ -2,10 +2,12 @@
 
 `sample` draws every box on a fixed random sample of training images, spread evenly over the
 source datasets, and writes an offline HTML page plus a sheet to fill in. For each image the
-reviewer writes how many objects have no box (`missed`) and how many boxes are wrong
-(`invented`); a box with the wrong class counts once in each. `score` turns the filled sheet
-into miss and invent rates per source. Above `pseudo_label.spot_check_max_rate` the
-pseudo-label thresholds are changed, the set rebuilt and the change recorded.
+reviewer writes, for people and for machines apart, how many have no box (`*_missed`) and how
+many boxes are wrong (`*_invented`). A box with the wrong class counts as invented for the
+class drawn and missed for the true one. `score` turns the filled sheet into miss and invent
+rates per source, for people, machines and both. Above `pseudo_label.spot_check_max_rate` the
+pseudo-label thresholds are changed, the set rebuilt and the change recorded. Sheets from
+before the split (one `missed` and one `invented` column) still score, as both together.
 
 Runs on a laptop, no GPU:
 
@@ -37,7 +39,14 @@ from training.pseudo_label import box_line  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 SHOWN = 900  # long side of each drawn image, px
-SHEET_FIELDS = ["n", "image", "source", "split", "boxes", "missed", "invented", "note"]
+PERSON = "person"
+# what -> its columns: boxes drawn, objects missed, boxes wrong
+GROUPS = {
+    "people": ("people_boxes", "people_missed", "people_invented"),
+    "machines": ("machine_boxes", "machines_missed", "machines_invented"),
+}
+OLD_GROUPS = {"all": ("boxes", "missed", "invented")}  # sheets from before the split
+SHEET_FIELDS = ["n", "image", "source", "split", *(c for g in GROUPS.values() for c in g), "note"]
 # BGR, one per class id of training/configs/training_set.yaml; person last and green
 COLOURS = [
     (0, 140, 255),
@@ -140,9 +149,11 @@ def sample(set_path: Path, out: Path, count: int, seed: int) -> Path:
         img = cv2.imdecode(np.frombuffer(data.read(image), np.uint8), cv2.IMREAD_COLOR)
         cv2.imwrite(str(shown / f"{n:03d}.jpg"), draw(img, boxes, names))
         split = image.split("/images/")[0].rsplit("/", 1)[-1]
+        people = sum(int(b[0]) < len(names) and names[int(b[0])] == PERSON for b in boxes)
         rows.append(
             {"n": n, "image": Path(image).name, "source": source_of(image), "split": split}
-            | {"boxes": len(boxes), "missed": "", "invented": "", "note": ""}
+            | dict.fromkeys(SHEET_FIELDS[4:], "")
+            | {"people_boxes": people, "machine_boxes": len(boxes) - people}
         )
         title = html.escape(f"{n}. {Path(image).name} ({split}, {len(boxes)} boxes)")
         cards.append(f'<figure><img src="images/{n:03d}.jpg"><figcaption>{title}</figcaption>')
@@ -161,54 +172,72 @@ def sample(set_path: Path, out: Path, count: int, seed: int) -> Path:
         "<style>body{font:14px sans-serif;margin:16px}figure{display:inline-block;margin:8px;"
         "vertical-align:top}img{max-width:100%}span{margin-right:12px}</style>"
         f"<h1>Training set spot check</h1><p>{len(rows)} images, seed {seed}. For each image "
-        "fill in spot_check.csv: <b>missed</b> = people or machines with no box, <b>invented</b>"
-        " = boxes on nothing or with the wrong class (a wrong class counts in both).</p>"
+        "fill in spot_check.csv, 0 when there are none: <b>people_missed</b> and "
+        "<b>machines_missed</b> = people or machines with no box; <b>people_invented</b> and "
+        "<b>machines_invented</b> = person or machine boxes on nothing or with the wrong class. "
+        "A wrong class counts as invented for the class drawn and missed for the true one: a "
+        "machine box on a person is one machine invented and one person missed.</p>"
         f"<p>{legend}</p>" + "\n".join(cards),
         encoding="utf-8",
     )
     return page
 
 
-def rates(rows: list[dict]) -> dict[str, dict]:
-    """Miss and invent rates per source and overall, from the rows a reviewer filled in.
-    Missed is out of the objects really there (boxes - invented + missed)."""
-    totals: dict[str, dict] = defaultdict(
-        lambda: {"images": 0, "boxes": 0, "missed": 0, "invented": 0}
+def rates(rows: list[dict]) -> dict[str, dict[str, dict]]:
+    """Source -> people, machines and all -> miss and invent rates, over the rows a reviewer
+    filled in, with "all" sources too. Missed is out of the objects really there (boxes -
+    invented + missed). A sheet from before the split has "all" only."""
+    totals: dict = defaultdict(
+        lambda: defaultdict(lambda: {"images": 0, "boxes": 0, "missed": 0, "invented": 0})
     )
     for row in rows:
-        if not (str(row["missed"]).strip() and str(row["invented"]).strip()):
+        groups = GROUPS if "people_missed" in row else OLD_GROUPS
+        if not all(str(row.get(c) or "").strip() for cols in groups.values() for c in cols):
             continue
-        for key in (row["source"], "all"):
-            t = totals[key]
-            t["images"] += 1
-            t["boxes"] += int(row["boxes"])
-            t["missed"] += int(row["missed"])
-            t["invented"] += int(row["invented"])
-    for t in totals.values():
-        objects = t["boxes"] - t["invented"] + t["missed"]
-        t["miss_rate"] = t["missed"] / objects if objects else None
-        t["invent_rate"] = t["invented"] / t["boxes"] if t["boxes"] else None
-    return dict(totals)
+        parts = {what: [int(row[c]) for c in cols] for what, cols in groups.items()}
+        for what, (boxes, _, invented) in parts.items():
+            if invented > boxes:
+                raise SystemExit(
+                    f"row {row.get('n')} ({row.get('image')}): {invented} {what} boxes wrong "
+                    f"but only {boxes} drawn; a missing box is missed, not invented"
+                )
+        if groups is GROUPS:
+            parts["all"] = [sum(x) for x in zip(*parts.values(), strict=True)]
+        for source in (row["source"], "all"):
+            for what, (boxes, missed, invented) in parts.items():
+                t = totals[source][what]
+                t["images"] += 1
+                t["boxes"] += boxes
+                t["missed"] += missed
+                t["invented"] += invented
+    for by_what in totals.values():
+        for t in by_what.values():
+            objects = t["boxes"] - t["invented"] + t["missed"]
+            t["objects"] = objects
+            t["miss_rate"] = t["missed"] / objects if objects else None
+            t["invent_rate"] = t["invented"] / t["boxes"] if t["boxes"] else None
+    return {source: dict(by_what) for source, by_what in totals.items()}
 
 
-def score(sheet: Path, max_rate: float) -> dict[str, dict]:
+def score(sheet: Path, max_rate: float) -> dict[str, dict[str, dict]]:
     with sheet.open(encoding="utf-8") as f:
         result = rates(list(csv.DictReader(f)))
 
     def pct(x: float | None) -> str:
         return "n/a" if x is None else f"{x:.1%}"
 
-    print("| Source | Images | Boxes | Missed | Invented | Miss rate | Invent rate |")
-    print("| --- | --- | --- | --- | --- | --- | --- |")
+    print("| Source | What | Images | Boxes | Missed | Invented | Miss rate | Invent rate |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
     for source in sorted(result, key=lambda s: (s == "all", s)):
-        t = result[source]
-        print(
-            f"| {source} | {t['images']} | {t['boxes']} | {t['missed']} | {t['invented']} "
-            f"| {pct(t['miss_rate'])} | {pct(t['invent_rate'])} |"
-        )
+        for what, t in result[source].items():
+            print(
+                f"| {source} | {what} | {t['images']} | {t['boxes']} | {t['missed']} "
+                f"| {t['invented']} | {pct(t['miss_rate'])} | {pct(t['invent_rate'])} |"
+            )
     over = [
-        f"{source} {kind}"
-        for source, t in result.items()
+        f"{source} {what} {kind}"
+        for source, by_what in result.items()
+        for what, t in by_what.items()
         for kind in ("miss_rate", "invent_rate")
         if t[kind] is not None and t[kind] > max_rate
     ]
