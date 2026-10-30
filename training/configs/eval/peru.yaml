@@ -9,7 +9,8 @@ map:
   concrete_mixer_truck: cement_truck
   skid_steer: ignore        # no matching class: predictions on it are neither hits nor false alarms
   tower_crane: tower_crane
-  truck_crane: mobile_crane
+  truck_crane: ignore      # most of its boxes are a concrete pump boom or crane parts, not truck
+                            # cranes (8 drawn samples checked); we have no class for them
   truck: truck
   person: person            # becomes an ignore region for a model without a person class
 model_classes: [backhoe_loader, cement_truck, compactor, dozer, dump_truck, excavator, grader,
