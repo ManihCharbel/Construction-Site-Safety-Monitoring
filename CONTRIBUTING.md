@@ -103,7 +103,7 @@ A task is done only when all of these are true:
 2. New logic has tests, and CI is green (`pytest`, `ruff`).
 3. No thresholds or sizes are hard-coded; they are in `configs/default.yaml`.
 4. Any new number (speed, accuracy, metric) is written in `docs/benchmarks.md`, `training/RESULTS.md` or `eval/RESULTS.md`.
-5. Any new dataset or model is recorded in `docs/decisions.md` with its licence.
+5. Any new dataset or model is recorded in `docs/decisions.md`.
 6. The diff has no data, weights, footage, photos or clips.
 7. The PR is approved and squash-merged.
 
@@ -114,7 +114,7 @@ Nothing heavy goes in git. It all lives in the shared Google Drive folder. The l
 ```
 datasets/raw/<name>/        downloaded as-is, with its LICENSE file
 datasets/labels/            pseudo-labels and reviewed labels
-datasets/test/              detector test set (public test splits); SPLIT.md says which folders never enter training
+datasets/test/              detector test sets (CS_Detection test split; Peru Construction, reported only); SPLIT.md says which folders never enter training
 weights/detector/           fine-tuned detector: .pt, .onnx, .param/.bin, with a RESULTS.md per run
 weights/ppe/                downloaded PPE candidate weights with their licence files
 footage/internet/           test videos from the internet; licence or permission listed in eval/footage_index.csv

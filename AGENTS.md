@@ -85,7 +85,7 @@ Section 6 of the architecture doc, D1 to D24. In short:
 - D16, D17 camera health, no silent failures; feedback loop with shadow deployment (logging only in this edition).
 - D18, D19, D20 Raspberry Pi edge nodes; CPU first; fully offline delivery with ntfy.
 - D21 equal-weight event-level metrics.
-- D23, D24 officer app served by the hub; detector fine-tuned on CC BY 4.0 data with automatic person labels.
+- D23, D24 officer app served by the hub; detector fine-tuned on public construction datasets with automatic person labels.
 
 If a task seems to need one of these changed, stop and tell the user. Do not implement the change.
 

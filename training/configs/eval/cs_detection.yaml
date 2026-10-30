@@ -15,7 +15,7 @@ map:
   truck: truck
   wheel_loader: wheel_loader
 # CS_Detection labels no people, so a model's person boxes cannot be scored here (they would
-# all count as false alarms) and are dropped. Person recall is measured on Peru.
+# all count as false alarms) and are dropped. People are checked on video frames (training/video_check.py); Peru's person recall is reported only.
 not_labelled: [person]
 # Classes the model is asked for in zero-shot mode, and the text prompt for each (default:
 # the name with spaces).

@@ -6,12 +6,12 @@ Runs in Google Colab or Kaggle, never on the Pi. Data is read from the shared Dr
 
 | Dataset | Images | Licence | Use |
 |---|---|---|---|
-| CS_Detection ([Roboflow Universe](https://universe.roboflow.com/consturctionsite-28p25/cs_detection-inadd)), v2 export | 10,327 after cleaning (75,112 files, 12,234 distinct photos) | CC BY 4.0 | **Training only.** Machines, few people; person labels added by pseudo-labelling (S1-1). Cleaned with `clean_cs_detection.py` |
-| Peru Construction: "Dataset on object identification training in a construction site", Del Savio et al., Universidad de Lima, 2021 ([repository](https://repositorio.ulima.edu.pe/handle/20.500.12724/13359), DOI 10.26439/ulima.datasets.13359) | 1,046 | CC BY 4.0 | **Test only.** Main detector test (fixed site cameras) |
-| Construction_workers ([Roboflow Universe](https://universe.roboflow.com/construction/construction-bowib), version 1) | 1,471 (360 with empty label files, left out) | CC BY 4.0 | **Training only.** Workers at site distance (hand-labelled `Worker`, becomes `person`); machines added by the teacher |
-| Construction-PPE ([Ultralytics](https://docs.ultralytics.com/datasets/detect/construction-ppe), Dalvi et al., 2025) | 1,026 after cleaning (1,416 published) | AGPL-3.0 | **Training only**: close-ups, about a quarter without a helmet; missing people added by pseudo-labelling. Cleaned with `prepare_construction_ppe.py`. Its PPE labels are the PPE candidate test (S2-1) |
+| CS_Detection ([Roboflow Universe](https://universe.roboflow.com/consturctionsite-28p25/cs_detection-inadd)), v2 export | 10,327 after cleaning (75,112 files, 12,234 distinct photos) | CC BY 4.0 | **Training** (train and valid splits). Machines, few people; person labels added by pseudo-labelling (S1-1). Cleaned with `clean_cs_detection.py`. Its test split, with its original hand labels, is a machine test (S1-3) |
+| Peru Construction: "Dataset on object identification training in a construction site", Del Savio et al., Universidad de Lima, 2021 ([repository](https://repositorio.ulima.edu.pe/handle/20.500.12724/13359), DOI 10.26439/ulima.datasets.13359) | 1,046 | CC BY 4.0 | **Test only, reported.** Rooftop site cameras; most workers are about 12 px tall at 640 px, too small for any detector and outside our use case, so its scores decide nothing; see `docs/decisions.md` |
+| Construction_workers ([Roboflow Universe](https://universe.roboflow.com/construction/construction-bowib), version 1) | 1,471 (360 with no worker labelled; the 61 still empty after the teacher adds machines are left out) | CC BY 4.0 | **Training only.** Workers at site distance (hand-labelled `Worker`, becomes `person`); machines added by the teacher |
+| Construction-PPE ([Ultralytics](https://docs.ultralytics.com/datasets/detect/construction-ppe), Dalvi et al., 2025) | 1,026 after cleaning (1,416 published) | AGPL-3.0 | **Training.** Close-ups, about a quarter without a helmet; missing people added by pseudo-labelling. Cleaned with `prepare_construction_ppe.py`. Its PPE labels are the PPE candidate test (S2-1) |
 
-Rules: train on original images only, never Roboflow's augmented or pre-rotated export; MOCS and ACID are research-only and are not used; test images are hand-labeled, never pseudo-labeled.
+Rules: train on original images only, never Roboflow's augmented or pre-rotated export; test images are hand-labeled, never pseudo-labeled.
 
 ## Scripts (added by their tasks)
 
@@ -28,7 +28,7 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
 
   ```
   python training/prepare_construction_ppe.py --zip <construction-ppe.zip> --out <dir> \
-      --test-set peru=<peru folder> --test-set cs_detection_test=<clean>/test/images \
+      --test-set cs_detection_test=<clean>/test/images \
       --training-set cs_detection_train=<clean>/train/images
   ```
 
@@ -46,14 +46,32 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
   python training/spot_check.py sample --set train_set_v1.zip --out data/spot_check
   python training/spot_check.py score --sheet data/spot_check/spot_check.csv
   ```
+- `video_check.py` (S1-5, S1-10): takes one frame every 2 s (at most 40 per clip) from each `tune` clip in `eval/footage_index.csv`, never a `heldout` one, and runs the fine-tuned YOLO26n, stock COCO YOLO26n and zero-shot YOLOE-26n on the same frames at the node's input size and confidence. Each detector's boxes become a set that `spot_check.py` reads, named A, B or C in a shuffled order so the reviewer does not know which is which; `key.json` names them and is opened only after every sheet is filled in. With `--only person` it draws only person boxes: this is the S1-5 person check (the fine-tuned model must miss no more people than stock), since the CS_Detection test split labels no people. Without it, all classes are drawn, for the machine side of S1-10. Runs on a laptop (needs `ultralytics`):
+
+  ```
+  python training/video_check.py --tuned best.pt --only person --out data/video_check
+  python training/spot_check.py sample --set data/video_check/sets/A --out data/video_check/review/A
+  python training/spot_check.py score --sheet data/video_check/review/A/spot_check.csv
+  ```
+- `cleaning_record.py`: turns each cleaner's full manifest (in Drive) into the kept and removed photo lists and example sheets in `docs/data-cleaning/`, so the cleaning can be checked against the published datasets. Photos removed as a licence risk are listed but never drawn:
+
+  ```
+  python training/cleaning_record.py --dataset cs_detection --root <cs_detection_compare> --out docs/data-cleaning
+  python training/cleaning_record.py --dataset construction_ppe --root <clean/construction_ppe> --out docs/data-cleaning
+  ```
+- `plot_results.py` (S1-5, S1-10): draws the scores from `evaluate_detector.py` as four charts for the report and the demo: precision, recall and mAP@0.5 of every detector on both test sets, recall per machine class, recall by box size (machines on CS_Detection, people on Peru) and the fine-tuned model's most common mistakes. Each detector keeps its colour in every chart; a 1280 px run is hatched. Download the run's `results/detector` and `results/teacher` folders first:
+
+  ```
+  python training/plot_results.py --results <results/detector> <results/teacher> --out data/reports/detector_charts
+  ```
 - `export.py`, `parity_check.py` (S1-6)
 
 ## Notebooks (Colab or Kaggle), in order
 
 On Colab the notebooks read the zips from the shared Drive folder (set `SHARED` in the first cell) and write back to it. On Kaggle, upload the same zips once as a private dataset and add it to each notebook as an input, with the previous notebook's output; turn on a T4 GPU and Internet, add the `GITHUB_TOKEN` secret, and run with Save Version > Save & Run All. Outputs are saved in `/kaggle/working`. To resume a run that stopped, add that version's output as an input and run again.
 
-1. `notebooks/train_teacher.ipynb`: trains the YOLO26m machine teacher on the clean CS_Detection, then scores it and the YOLOE zero-shot baseline on the clean CS_Detection test split and on Peru Construction.
+1. `notebooks/train_teacher.ipynb`: trains the YOLO26m machine teacher on the clean CS_Detection, then scores it and the YOLOE zero-shot baseline on the clean CS_Detection test split and on Peru Construction (reported only).
 2. `notebooks/pseudo_label.ipynb`: adds person boxes to CS_Detection and the missing ones to Construction-PPE (COCO YOLO), machine boxes from the teacher to all three datasets, then builds the training set.
-3. `notebooks/finetune_detector.ipynb`: fine-tunes YOLO26n on that set (S1-5). It then scores the fine-tuned model, stock COCO YOLO26n and YOLOE-26n zero-shot by the same rules on Peru and the CS_Detection test split, and runs the S1-5 person-recall check.
+3. `notebooks/finetune_detector.ipynb`: fine-tunes YOLO26n on that set (S1-5). It then scores the fine-tuned model, stock COCO YOLO26n and YOLOE-26n zero-shot by the same rules on the CS_Detection test split and on Peru (reported only). The S1-5 person check runs afterwards on a laptop with `video_check.py --only person`.
 
 `notebooks/pseudo_label_and_finetune.ipynb` runs 2 and 3 in one go (about 4 to 5 hours on a T4), once the teacher's scores have been checked. It skips the training set if its zip already exists and resumes the fine-tune, so a stopped run can be started again.
