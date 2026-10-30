@@ -165,5 +165,5 @@ Both rates are well within the limit, so the labelling thresholds were kept.
 
 - **Construction_workers without workers.** 360 of its photos came with no worker labelled. The machine teacher found machines in 299 of them, so those were kept; only the 61 still empty were left out. If those 299 hide unlabelled workers, they teach the model to ignore people. The person pseudo-labeller was not run on this dataset. The spot check found 2.4% of objects without a box in Construction_workers, so the effect looks small, but nobody has looked at those 299 photos specifically.
 - **Construction-PPE photos possibly turned sideways:** 46 kept photos have heads pointing sideways or down (`docs/data-cleaning/README.md`).
-- **Label mistakes and watermarked stock photos** remain in CS_Detection. They were seen by eye but not counted.
+- **Label mistakes and watermarked stock photos** remain in CS_Detection. A hand audit of 192 random photos found 6.2% with a machine missing a box, nearly all background trucks, which the teacher then added where it found them, and 1.0% with a wrong class, which was not fixed (`docs/data-cleaning/cs_detection_eda.md`). The watermarked photos were not counted.
 - **Machines in CS_Detection are large and close.** Our cameras may see them smaller and farther away.
