@@ -49,3 +49,5 @@ On Colab the notebooks read the zips from the shared Drive folder (set `SHARED` 
 1. `notebooks/train_teacher.ipynb`: trains the YOLO26m machine teacher on the clean CS_Detection, then scores it and the YOLOE zero-shot baseline on the clean CS_Detection test split and on Peru Construction.
 2. `notebooks/pseudo_label.ipynb`: adds person boxes to CS_Detection and the missing ones to Construction-PPE (COCO YOLO), machine boxes from the teacher to all three datasets, then builds the training set.
 3. `notebooks/finetune_detector.ipynb`: fine-tunes YOLO26n on that set (S1-5). It then scores the fine-tuned model, stock COCO YOLO26n and YOLOE-26n zero-shot by the same rules on Peru and the CS_Detection test split, and runs the S1-5 person-recall check.
+
+`notebooks/pseudo_label_and_finetune.ipynb` runs 2 and 3 in one go (about 4 to 5 hours on a T4), once the teacher's scores have been checked. It skips the training set if its zip already exists and resumes the fine-tune, so a stopped run can be started again.
