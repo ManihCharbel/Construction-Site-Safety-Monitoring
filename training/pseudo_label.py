@@ -4,6 +4,8 @@ CS_Detection labels machines but not people. Training on it as-is would teach th
 detector that workers are background, so a large COCO YOLO runs over every image and its
 person boxes are added:
 
+- the image is read at `pseudo_label.input_size`, larger than the detector's, so crouching,
+  half-hidden and far workers are found;
 - boxes at or above `pseudo_label.keep_confidence` are kept as a new person class;
 - boxes mostly inside a labelled machine box are dropped, since they are operators in
   the cab (`pseudo_label.operator_inside_fraction`);
@@ -230,7 +232,11 @@ def run(
         for start in range(0, len(images), batch):
             chunk = images[start : start + batch]
             results = model.predict(
-                [str(p) for p in chunk], conf=low, classes=[coco_person], verbose=False
+                [str(p) for p in chunk],
+                conf=low,
+                classes=[coco_person],
+                imgsz=pl["input_size"],
+                verbose=False,
             )
             for image, result in zip(chunk, results, strict=True):
                 stats.images += 1
@@ -276,6 +282,7 @@ def run(
 
     summary = {
         "model": model_name,
+        "input_size": pl["input_size"],
         "person_class_id": person_class,
         "keep_confidence": pl["keep_confidence"],
         "review_range": [low, high],

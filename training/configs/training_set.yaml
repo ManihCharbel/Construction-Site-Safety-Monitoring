@@ -13,6 +13,13 @@
 # Proposed, not yet decided (S1-4): truck and cement_truck are kept as classes. Dropping them
 # would teach the model that trucks are background. If kept, configs/default.yaml
 # detector.classes must list them too (no danger zone, like tower_crane).
+#
+# Person recall: train_set_v1 had a person in 2,388 of its 9,004 train images (27%). From
+# train_set_v2, every train image with a person is listed once more (valid is never
+# repeated), so about 42% of what training sees shows a person.
+oversample:
+  class: person
+  extra_copies: 1
 names: [backhoe_loader, cement_truck, compactor, dozer, dump_truck, excavator, grader,
         mobile_crane, tower_crane, truck, wheel_loader, person]
 
