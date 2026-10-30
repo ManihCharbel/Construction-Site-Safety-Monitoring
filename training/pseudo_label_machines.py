@@ -11,7 +11,7 @@ and it does not overlap an existing box by `existing_box_iou` or more (that mach
 already labelled). Boxes in `review_range` are not added but listed for hand review (S1-2).
 Original label files are never changed: the output is a copy of the label tree with the
 added lines, existing classes optionally renumbered (`--remap`) into the training set's
-class list, plus a review list and stats.
+class list and existing polygons turned into boxes, plus a review list and stats.
 
 Runs in Colab or Kaggle (needs `ultralytics`):
 
@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from edge_camera.config import load_config  # noqa: E402
-from training.pseudo_label import NormBox, find_images, iou, label_path_for  # noqa: E402
+from training.pseudo_label import NormBox, box_line, find_images, iou, label_path_for  # noqa: E402
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,13 +84,15 @@ def parse_remap(text: str | None) -> dict[int, int]:
 
 
 def remap_lines(lines: list[str], remap: dict[int, int]) -> list[str]:
+    """Existing lines renumbered, with polygons (Construction_workers) as boxes so they can
+    be compared with the teacher's boxes and merged with them."""
     out = []
     for line in lines:
         parts = line.split()
         if not parts:
             continue
         cls = int(parts[0])
-        out.append(" ".join([str(remap.get(cls, cls)), *parts[1:]]))
+        out.append(box_line(" ".join([str(remap.get(cls, cls)), *parts[1:]])))
     return out
 
 

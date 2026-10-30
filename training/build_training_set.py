@@ -3,7 +3,8 @@
 Each source is given as name=IMAGES_ROOT,LABELS_ROOT, where IMAGES_ROOT holds
 <split>/images/ and LABELS_ROOT holds <split>/labels/ with label files already in the
 training set's class ids. Splits are mapped per source in training/configs/training_set.yaml.
-File names are prefixed with the source name so two sources cannot collide.
+File names are prefixed with the source name so two sources cannot collide. Polygon lines are
+written as their bounding boxes, so every label file holds boxes only.
 
     python training/build_training_set.py --config training/configs/training_set.yaml \
         --source cs_detection=/content/data/cs_clean,/content/labels/cs_full \
@@ -22,6 +23,11 @@ from collections import Counter
 from pathlib import Path
 
 import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from training.pseudo_label import box_line  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
@@ -48,7 +54,7 @@ def add_source(
                 continue
             lab = labels_root / src_split / "labels" / f"{img.stem}.txt"
             lines = (
-                [x for x in lab.read_text(encoding="utf-8").splitlines() if x.split()]
+                [box_line(x) for x in lab.read_text(encoding="utf-8").splitlines() if x.split()]
                 if lab.exists()
                 else []
             )

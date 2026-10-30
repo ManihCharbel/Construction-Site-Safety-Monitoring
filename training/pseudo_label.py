@@ -59,6 +59,17 @@ class NormBox:
     def from_yolo(cls, cx: float, cy: float, w: float, h: float) -> NormBox:
         return cls(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
 
+    @classmethod
+    def from_label(cls, values: list[float]) -> NormBox:
+        """The numbers after the class on a label line: `cx cy w h`, or a polygon
+        `x1 y1 x2 y2 ...` (Roboflow's segmentation export), which becomes its bounding box."""
+        if len(values) == 4:
+            return cls.from_yolo(*values)
+        if len(values) < 6 or len(values) % 2:
+            raise ValueError(f"neither a box nor a polygon: {values}")
+        xs, ys = values[0::2], values[1::2]
+        return cls(min(xs), min(ys), max(xs), max(ys))
+
     def to_yolo(self) -> tuple[float, float, float, float]:
         return (
             (self.x1 + self.x2) / 2,
@@ -66,6 +77,16 @@ class NormBox:
             self.x2 - self.x1,
             self.y2 - self.y1,
         )
+
+
+def box_line(line: str) -> str:
+    """A label line as `class cx cy w h`. Polygon lines become their bounding box: Ultralytics
+    reads a file with any polygon in it as all polygons, which garbles its box lines."""
+    cls, *values = line.split()
+    if len(values) == 4:
+        return " ".join([cls, *values])
+    box = NormBox.from_label([float(v) for v in values])
+    return f"{cls} " + " ".join(f"{v:.6f}" for v in box.to_yolo())
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from training.spot_check import pick, rates, sample, score, source_of  # noqa: E402
+from training.spot_check import TrainingSet, pick, rates, sample, score, source_of  # noqa: E402
 
 
 def test_source_comes_from_the_file_name_prefix():
@@ -72,3 +72,11 @@ def test_score_reports_rates_over_the_limit(tmp_path, capsys):
     )
     score(sheet, 0.10)
     assert "above 10%: cs invent_rate" in capsys.readouterr().out
+
+
+def test_polygons_in_an_older_set_are_drawn_as_boxes(tmp_path):
+    label = tmp_path / "set/train/labels/cs__0.txt"
+    label.parent.mkdir(parents=True)
+    label.write_text("1 0.2 0.1 0.4 0.3 0.3 0.5\n")
+    boxes = TrainingSet(tmp_path / "set").boxes("train/images/cs__0.jpg")
+    assert boxes == [[1, 0.3, 0.3, 0.2, 0.4]]

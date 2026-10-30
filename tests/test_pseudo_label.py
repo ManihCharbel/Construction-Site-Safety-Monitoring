@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 from training.pseudo_label import (  # noqa: E402
     Candidate,
     NormBox,
+    box_line,
     decide,
     find_images,
     inside_fraction,
@@ -61,6 +62,14 @@ def test_yolo_round_trip():
     box = NormBox.from_yolo(0.5, 0.4, 0.2, 0.3)
     assert box.to_yolo() == pytest.approx((0.5, 0.4, 0.2, 0.3))
     assert person_lines(13, [Candidate(box, 0.9)]) == ["13 0.500000 0.400000 0.200000 0.300000"]
+
+
+def test_polygon_lines_become_their_bounding_box():
+    # Construction_workers is a Roboflow segmentation export: its workers are polygons
+    assert box_line("11 0.2 0.1 0.4 0.3 0.3 0.5") == "11 0.300000 0.300000 0.200000 0.400000"
+    assert box_line("5 0.5 0.5 0.2 0.2") == "5 0.5 0.5 0.2 0.2"
+    with pytest.raises(ValueError):
+        box_line("5 0.1 0.2 0.3 0.4 0.5")
 
 
 def test_read_labels_rejects_malformed_lines(tmp_path):
