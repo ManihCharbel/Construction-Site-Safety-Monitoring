@@ -66,7 +66,13 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
     "node": frozenset({"target_fps", "buzzer_gpio", "evidence_dir"}),
     # Read only by training/; optional for nodes.
     "pseudo_label": frozenset(
-        {"keep_confidence", "review_range", "operator_inside_fraction", "existing_person_iou"}
+        {
+            "keep_confidence",
+            "review_range",
+            "operator_inside_fraction",
+            "existing_person_iou",
+            "spot_check_max_rate",
+        }
     ),
     "pseudo_label_machines": frozenset({"keep_confidence", "review_range", "existing_box_iou"}),
     "dataset_cleaning": frozenset(
