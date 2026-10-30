@@ -24,7 +24,7 @@ The full reasoning, with the evidence for each threshold and how the cleaned pho
 
 Roboflow's export holds 75,112 files, but only 12,234 distinct photos. Most training photos have 9 copies: the uploader put 3 versions of each photo on Roboflow (normal, darker or brighter, noisy or high-contrast), and the export added 3 more of each (random flip, 90-degree turn and tilt of up to 45 degrees). The cleaner keeps one good copy per photo. It finds the original orientation by comparing a photo's copies, since the copies as uploaded all share one orientation. Then it removes whole photos for the reasons below.
 
-![Why 1,907 CS_Detection photos were removed](img/cs_detection_11_removed_reasons.png)
+![Why 1,907 CS_Detection photos were removed](img/cs_detection_eda/11_removed_reasons.png)
 
 | Reason | What it means | Train | Valid | Test | Total |
 |---|---|---|---|---|---|
@@ -65,7 +65,7 @@ Example sheets, in the same Drive folder: `construction_ppe_removed_examples.web
 
 ## Problems we know remain
 
-- **CS_Detection labels:** some boxes have the wrong class or are missing (for example, a green tractor labelled `dump_truck`). These were seen by eye but not counted or fixed.
+- **CS_Detection labels:** a hand audit of 192 random kept photos found 90.6% fully correct, 6.2% with a machine missing a box (nearly all background trucks) and 1.0% with a wrong class (farm tractors labelled `dump_truck` and `dozer`). The machine teacher later added the missing machines it found; the wrong classes were not fixed. Details and charts: [cs_detection_eda.md](cs_detection_eda.md).
 - **CS_Detection stock photos:** many photos with plain numbered names carry stock-photo watermarks (alamy, shutterstock). They can't be found by name, so they are still in.
 - **CS_Detection orientation:** 586 kept photos rest on a single untilted copy. 64 of them were checked by eye and all were upright, but a few wrong ones may remain.
 - **Construction-PPE sideways photos:** 46 kept photos have heads pointing left, right, down or in mixed directions, which can mean the photo is turned sideways. One is visible in the near-duplicate sheet (row 4, kept side). They are flagged on the review page made by `training/review_cleaning.py`, and no override has been recorded for them yet in `training/cleaning/construction_ppe_overrides.csv`.
