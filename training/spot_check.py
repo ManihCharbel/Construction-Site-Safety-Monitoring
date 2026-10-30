@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from edge_camera.config import load_config  # noqa: E402
+from training.pseudo_label import box_line  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 SHOWN = 900  # long side of each drawn image, px
@@ -100,10 +101,10 @@ class TrainingSet:
     def boxes(self, image: str) -> list[list[float]]:
         label = str(Path(image.replace("/images/", "/labels/")).with_suffix(".txt").as_posix())
         text = (self.read(label) or b"").decode("utf-8")
+        # a set built before polygons were turned into boxes still has some; show their boxes
         return [
             [int(p[0]), *map(float, p[1:])]
-            for p in (line.split() for line in text.splitlines())
-            if len(p) == 5
+            for p in (box_line(line).split() for line in text.splitlines() if line.split())
         ]
 
 
