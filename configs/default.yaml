@@ -83,6 +83,7 @@ pseudo_label:                # doc 4.2, used only in training/
   review_range: [0.25, 0.5]
   operator_inside_fraction: 0.7
   existing_person_iou: 0.5   # a candidate overlapping a labelled person this much is that person (--person-class)
+  spot_check_max_rate: 0.10  # S1-2: a miss or invent rate above this in the spot check means the thresholds change
 
 pseudo_label_machines:       # teacher machine boxes, used only by training/pseudo_label_machines.py
   keep_confidence: 0.5       # added to the labels at or above this
