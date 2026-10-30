@@ -1,0 +1,28 @@
+# The node detector, second run: YOLO26n fine-tuned from COCO weights on train_set_v2, to
+# improve person recall. Same as yolo26n.yaml except the learning rate. v1 left the optimizer
+# on auto, which chose MuSGD at 0.01 for every layer. v2 keeps MuSGD and its settings but
+# starts ten times lower, so the weights stay closer to COCO, which learned people from far
+# more images than our training set has.
+model: yolo26n.pt
+train:
+  epochs: 120
+  patience: 25
+  imgsz: 640                 # the node runs at 640 (configs/default.yaml detector.input_size)
+  batch: 32
+  workers: 4
+  seed: 0
+  cos_lr: true
+  optimizer: MuSGD           # what auto chose for v1; named here so lr0 is used, not ignored
+  lr0: 0.001                 # v1: 0.01
+  momentum: 0.9              # auto's value for MuSGD in v1
+  warmup_bias_lr: 0.0        # auto's value in v1
+  # Same augmentation as the teacher: no rotation or vertical flip for fixed cameras.
+  degrees: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  mosaic: 1.0
+  close_mosaic: 10
+  hsv_h: 0.015
+  hsv_s: 0.7
+  hsv_v: 0.4
+  scale: 0.7                 # wider zoom range than the default 0.5: site cameras see small, far machines
