@@ -49,6 +49,12 @@ def test_remap_renumbers_existing_classes():
     ]
 
 
+def test_remap_turns_polygons_into_boxes_the_teacher_can_be_compared_with():
+    assert remap_lines(["0 0.2 0.1 0.4 0.3 0.3 0.5"], {0: 11}) == [
+        "11 0.300000 0.300000 0.200000 0.400000"
+    ]
+
+
 def write_set(root: Path, split: str, items: dict[str, str]) -> None:
     (root / split / "images").mkdir(parents=True, exist_ok=True)
     (root / split / "labels").mkdir(parents=True, exist_ok=True)
@@ -94,3 +100,20 @@ def test_training_set_merges_sources_without_a_test_split(tmp_path):
     summary = json.loads((out / "summary.json").read_text())
     assert summary["dropped_empty"] == {"workers": 1}
     assert summary["boxes"]["train"]["person"] == 2
+
+
+def test_training_set_holds_boxes_only(tmp_path):
+    # a polygon next to a box makes Ultralytics read the box as a polygon too
+    workers = tmp_path / "workers"
+    write_set(workers, "train", {"w": "11 0.2 0.1 0.4 0.3 0.3 0.5\n5 0.5 0.5 0.2 0.2\n"})
+    cfg = {"names": ["a"] * 11 + ["person"], "sources": {"workers": {"splits": {"train": "train"}}}}
+    (tmp_path / "set.yaml").write_text(yaml.safe_dump(cfg))
+    out = tmp_path / "out"
+    build(
+        ["--config", str(tmp_path / "set.yaml"), "--source", f"workers={workers},{workers}"]
+        + ["--out", str(out)]
+    )
+    assert (out / "train/labels/workers__w.txt").read_text().splitlines() == [
+        "11 0.300000 0.300000 0.200000 0.400000",
+        "5 0.5 0.5 0.2 0.2",
+    ]
