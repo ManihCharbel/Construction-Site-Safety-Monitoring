@@ -1,0 +1,83 @@
+# How the project got here: decisions in order
+
+This is the story of the project's decisions, oldest first: what we decided, why, and where the evidence is. `docs/decisions.md` holds the formal decision entries, `docs/PLAN.md` the tasks, and `docs/training-data.md` the full reasoning behind the training set. This page connects them in time. Commit hashes point to the change in git.
+
+Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
+
+## 25 to 26 October: the starting point
+
+- **Architecture fixed.** The design is set in `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx` (decisions D1 to D24):
+  - one YOLO26n detector finds people and machines;
+  - an off-the-shelf PPE model checks helmets and vests on full-resolution crops of each person;
+  - geometry rules check zones around active machines;
+  - everything runs offline on Raspberry Pi 5 nodes;
+  - the safety officer gets events on a phone over local Wi-Fi.
+- **Plan and repository** (`cd31c0b`). The skeleton went in with the task plan, the team rules (`AGENTS.md`, `CONTRIBUTING.md`) and CI.
+  - Why: three people work in parallel for a month, so the shared types, rules and review steps had to exist before any feature work.
+
+## 27 October: shared types, baselines and test data
+
+- **Shared event types first** (`446eb80`). Every stage reads and writes the types in `edge_camera/schema.py`, and the event message is fixed in `docs/event-message.md`.
+  - Why: the node, the hub and the evaluation can then be built separately and still fit together.
+- **Two-step test-video collection** (`caaaab7`). 1 or 2 clips came first so the laptop pipeline had input; the full set comes later. The first test event uses `no_helmet` as a stand-in, so the event message never has to change.
+- **A zero-shot baseline: YOLOE-26n** (`2992f1f`, `docs/decisions.md`).
+  - What: YOLOE-26n with our class names as text prompts, scored next to stock YOLO26n.
+  - Why: no public model had people plus separate machine types, a usable licence and a Pi-sized network. A second baseline shows whether fine-tuning is worth the work.
+- **First data plan** (`9b77622`, D25 proposed). Train on CS_Detection only. Test on Peru Construction and Construction Site Safety, both hand-labelled.
+  - Why: a one-month course project cannot draw boxes on hundreds of frames, and those two datasets were already labelled.
+- **People added to CS_Detection by pseudo-labelling** (`5922054`, S1-1).
+  - What: CS_Detection labels only machines, so a large COCO YOLO adds person boxes. Boxes mostly inside a machine are dropped, since those are the operators. Borderline boxes go to a list for review.
+  - Why: unlabelled people in training photos would teach the detector that workers are background.
+
+## 28 to 29 October: cleaning the data and building the pipeline
+
+- **CS_Detection had to be cleaned before any training** (`f239d81`, `9ec67d4`).
+  - What we found: the Roboflow export has 75,112 files but only 12,234 distinct photos. Most training photos have 9 copies: edited before upload, then tilted, turned and mirrored by the export. The same shot also appears across splits.
+  - What we did: kept one good copy per photo, recovered the original orientation by comparing copies, and removed 1,907 photos with a recorded reason. This left 10,327 photos.
+  - Why: rule 5 (train on originals only), and so the test split never repeats a training photo.
+  - Evidence: `docs/data-cleaning/README.md` lists every photo kept and removed, with example sheets.
+- **Pipeline built** (`2da875b`). Notebooks train a YOLO26m machine teacher, pseudo-label, fine-tune YOLO26n and score every detector by the same rules (`training/evaluate_detector.py`).
+  - Decision, proposed for S1-4: keep `truck` and `cement_truck` as classes. Dropping them would teach the model that trucks are background.
+  - Decision: leave out Construction_workers images with empty label files until someone checks them for unlabelled workers.
+- **People need their own datasets** (`cbf4bb6`, `f2a09c0`, `d777f1c`, `432aa67`).
+  - Why: CS_Detection shows machines and very few people.
+  - What changed: the detector now trains on three datasets.
+    - CS_Detection: machines.
+    - Construction_workers: workers at site distance.
+    - Construction-PPE: workers up close, about a quarter without a helmet.
+  - Construction-PPE was cleaned the same way as CS_Detection: 260 tilted copies and 105 near-duplicates were among the 390 removed. It was also checked against the test sets, and none matched.
+  - The person pseudo-labeller learned to add only the workers a dataset forgot, without boxing labelled ones twice.
+  - Construction Site Safety was dropped. The PPE model choice is scored on Construction-PPE's helmet and vest labels instead, which is fair because the PPE model is never trained (D9).
+  - The licence rule in `AGENTS.md` (training data CC BY 4.0 only) was removed, because Construction-PPE is AGPL-3.0.
+  - Peru stayed the main detector test, since it comes from fixed site cameras.
+
+## 30 October: training, first results and what they changed
+
+- **Kaggle instead of Colab** (`04d9cac`, `9bedef8`). Colab's free GPU quota ran out. The notebooks now run on Kaggle too, and one notebook pseudo-labels and fine-tunes in a single run that fits Kaggle's 12-hour limit.
+- **Teacher trained and scored.** YOLO26m on CS_Detection: mAP@0.5 0.938 and recall 0.928 on the CS_Detection test split. On Peru it reached a machine recall of only 0.252, mostly from tower cranes.
+- **Peru's `truck_crane` boxes ignored** (`27e76a2`). Drawn samples showed most of them are concrete pump booms or crane parts, not mobile cranes, so they are no longer scored as mobile cranes.
+- **Polygon labels fixed** (`ac5f2e6`). Construction_workers is a segmentation export, and 485 training files mixed its polygons with box labels. The training library reads such a file as all polygons, which corrupts the boxes. Polygons are now written as boxes.
+- **S1-2 spot check passed.** 200 random training images, checked by eye with every box drawn (`training/spot_check.py`):
+  - 2.3% of the objects had no box, and 2.2% of the boxes were wrong;
+  - both are under the 10% limit, so the pseudo-label thresholds stay;
+  - details are in `training/RESULTS.md`.
+- **Fine-tuned YOLO26n scored.** On the CS_Detection test split it matches the teacher within about 1 point: mAP@0.5 0.929, recall 0.919. The zero-shot YOLOE-26n reached 0.084, and stock YOLO26n has no machine classes. Tables are in `training/RESULTS.md`.
+- **Peru reported, not used to decide** (`docs/decisions.md`). Every detector, the teacher included, scored near zero on Peru.
+  - Why: its cameras sit on top of tall buildings. At 640 px most workers are about 12 px tall, too small for any detector and below the 80 px our system needs before it judges a worker's PPE at all. Its trucks are seen almost from straight above. We checked the labels, and they are correct.
+  - Decision: Peru's numbers stay in the report, so the reader can see this case and why it is out of scope, but no pass or fail rule uses them.
+  - What replaced Peru as the person test: the S1-5 person check moved to frames from the test videos. They are reviewed by eye without knowing which model drew which boxes (`training/video_check.py --only person`).
+  - INT8 (S1-9) is now judged by how many of FP32's person boxes it keeps on those frames. **This is proposed and needs team agreement.**
+- **Test videos chosen** (`eval/footage_index.csv`).
+  - The 24 files held only 15 different clips. Duplicates were found by comparing frames and listed once.
+  - The Foundation clips are held out for the final score (S5) and nobody looks at them while tuning. The Korea and CE1 clips are used for tuning.
+  - A 109-minute personal vlog was left out, because it shows a talking head rather than a site camera.
+  - The licences are confirmed by the team. The URLs and licences still have to be entered in the index.
+- **Evidence made public** (`docs/data-cleaning/README.md`). Every kept and removed photo of both cleaned datasets is listed by name, with example sheets per removal reason, so anyone can check the cleaning against the published datasets.
+- **Charts for the report** (`training/plot_results.py`). The charts compare all detectors on both test sets. They will be drawn once the run's result files are downloaded from Kaggle.
+
+## Still open
+
+- S1-4: whether `truck` and `cement_truck` stay as classes. The training set keeps them, but `configs/default.yaml` lists only the 10 classes the node acts on.
+- S1-5: the person check on the video frames, then S1-5b if the fine-tuned model misses more people than stock.
+- Construction-PPE: 46 kept photos may be turned sideways. They need a look on the review page.
+- D25 and the Peru decision: proposed, and still need the whole team's agreement.
