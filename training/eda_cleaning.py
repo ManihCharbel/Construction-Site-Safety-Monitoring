@@ -281,7 +281,7 @@ def charts(rows: list[dict], names: list[str], folder: Path, cfg: dict) -> tuple
         (
             "Person size",
             save(fig, folder, "06_person_size.png"),
-            "Mostly close-ups: far workers are tested on Peru, not learned here.",
+            "Mostly close-ups: far workers come from Construction_workers.",
         )
     )
 

@@ -43,10 +43,10 @@ Datasets, weights and footage are not in this repo. See "Data, weights and foota
 
 Detector data:
 
-- CS_Detection (Roboflow Universe, CC BY 4.0): construction machines, for training.
+- CS_Detection (Roboflow Universe, CC BY 4.0): construction machines, for training; its test split tests machine detection.
 - Construction_workers (Roboflow Universe, CC BY 4.0): workers on construction sites, for training.
-- Construction-PPE (Ultralytics, AGPL-3.0): workers with and without PPE, for training.
-- Peru Construction (Universidad de Lima, CC BY 4.0), 1,046 images of equipment and workers: test only.
+- Construction-PPE (Ultralytics, AGPL-3.0): workers with and without PPE, for training; its helmet and vest labels test the PPE model choice.
+- Peru Construction (Universidad de Lima, CC BY 4.0), 1,046 images from rooftop site cameras: scores reported only. Most of its workers are too small at our input size to judge, which is outside our use case.
 
 PPE detection uses a published model chosen in Stage 2 (open decision O8). Licences are listed in `training/README.md` and `docs/decisions.md`.
 
