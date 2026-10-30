@@ -18,20 +18,21 @@ names: [backhoe_loader, cement_truck, compactor, dozer, dump_truck, excavator, g
 
 # Source split -> training-set split. No test split: test images must be hand-labelled and
 # never pseudo-labelled (AGENTS.md rule 6). The CS_Detection test split is scored with its
-# original hand labels instead (training/configs/eval/cs_detection.yaml), next to Peru.
+# original hand labels instead (training/configs/eval/cs_detection.yaml).
 sources:
   cs_detection:
     splits: {train: train, valid: valid}
     drop_empty: false
   construction_workers:
     splits: {train: train, valid: valid, test: valid}
-    # 360 images have empty label files: unlabelled workers or real negatives is not yet
-    # checked. Unlabelled workers would teach the model to ignore people, so they are left
-    # out until someone looks.
+    # 360 images come with no worker labelled: unlabelled workers or real negatives is not
+    # yet checked. Unlabelled workers would teach the model to ignore people. drop_empty runs
+    # after the teacher adds machines, so only the 61 still empty are left out; the other 299
+    # are in (docs/training-data.md, known gaps).
     drop_empty: true
   construction_ppe:
     # cleaned by training/prepare_construction_ppe.py; its test split is
-    # trained on too, since the detector is tested on Peru and the CS_Detection test split
+    # trained on too, since the detector is tested on the CS_Detection test split, Peru (reported only) and video frames
     splits: {train: train, valid: valid, test: valid}
     # images still without a box after pseudo-labelling are kept as negatives; the S1-2
     # spot check looks at them
