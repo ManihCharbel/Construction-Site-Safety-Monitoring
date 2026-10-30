@@ -72,6 +72,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "operator_inside_fraction",
             "existing_person_iou",
             "spot_check_max_rate",
+            "input_size",
         }
     ),
     "pseudo_label_machines": frozenset({"keep_confidence", "review_range", "existing_box_iou"}),

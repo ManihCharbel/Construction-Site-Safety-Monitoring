@@ -66,6 +66,13 @@ Choices the doc leaves open. They are defaults so work can start, not D-numbers.
 - Date: 2026-10-30.
 - Agreed by: pending.
 
+### Detector v2: people labelled at 1280 px, person images repeated, gentler fine-tune (proposed)
+- Decision: the second detector run (`yolo26n_v2` on `train_set_v2`) changes three things and nothing else. The COCO labeller (`yolo26x`) reads images at 1280 px instead of 640 (`pseudo_label.input_size`). Every train image with a person is listed twice (`oversample` in `training/configs/training_set.yaml`); valid is not repeated. Training keeps v1's optimizer (MuSGD, which `optimizer: auto` chose) but starts at lr 0.001 instead of 0.01 (`training/configs/yolo26n_v2.yaml`). The machine labels, the operator rule and the review range stay as in v1.
+- Why: to improve person recall, the detector's job for the danger-zone rules (D4). Workers who crouch, bend, stand half hidden in a group or in shadow are the hardest to detect, and three things in v1 could hold their recall back: the labeller at 640 px can leave such workers unlabelled, so they are learned as background; only 27% of the train images (2,388 of 9,004) show a person; and lr 0.01 on every layer for 120 epochs moves the weights far from COCO, which learned people from far more images. Test-time augmentation was also considered for the labeller, but Ultralytics does not support it for YOLO26 and falls back to plain prediction.
+- Instead of: also narrowing the operator rule, hand-checking the 1,014 borderline people, copy-paste augmentation, a lower person threshold, or training on Peru Construction. These stay available for a later run.
+- Date: 2026-10-30.
+- Agreed by: pending.
+
 ### O8 PPE model
 - Decision: pending. Chosen in S1-8 from accuracy (S2-1) and Pi speed.
 - Candidates: Vinayakmane47 PPE_detection_YOLO (MIT), keremberke yolov8n-hard-hat (no licence stated), SH17 weights (CC BY-NC-SA 4.0).

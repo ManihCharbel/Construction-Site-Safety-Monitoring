@@ -6,6 +6,10 @@ training set's class ids. Splits are mapped per source in training/configs/train
 File names are prefixed with the source name so two sources cannot collide. Polygon lines are
 written as their bounding boxes, so every label file holds boxes only.
 
+With `oversample` in the config, every image of the train split that shows its class is added
+`extra_copies` more times, as hard links named <stem>__copy<n>, so training sees people as often
+as machines. The valid split is never repeated: its scores must count each image once.
+
     python training/build_training_set.py --config training/configs/training_set.yaml \
         --source cs_detection=/content/data/cs_clean,/content/labels/cs_full \
         --source construction_workers=/content/data/workers,/content/labels/workers_full \
@@ -41,8 +45,16 @@ def place(src: Path, dst: Path) -> None:
 
 
 def add_source(
-    name: str, images_root: Path, labels_root: Path, spec: dict, out: Path, nc: int, counts: dict
+    name: str,
+    images_root: Path,
+    labels_root: Path,
+    spec: dict,
+    out: Path,
+    nc: int,
+    counts: dict,
+    repeat: tuple[int, int] | None = None,
 ) -> None:
+    """`repeat` is (class id, extra copies): train images showing that class are repeated."""
     for src_split, dst_split in spec["splits"].items():
         img_dir = images_root / src_split / "images"
         if not img_dir.exists():
@@ -67,11 +79,21 @@ def add_source(
                     raise ValueError(f"{lab}: class {c} outside the {nc} training classes")
                 counts["boxes"][(dst_split, c)] += 1
             stem = f"{name}__{img.stem}"
-            place(img, out / dst_split / "images" / f"{stem}{img.suffix}")
-            (out / dst_split / "labels" / f"{stem}.txt").write_text(
-                "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8"
-            )
+            text = "\n".join(lines) + ("\n" if lines else "")
+            copies = 0
+            if (
+                repeat
+                and dst_split == "train"
+                and any(int(x.split()[0]) == repeat[0] for x in lines)
+            ):
+                copies = repeat[1]
+            for k in range(copies + 1):
+                out_stem = stem if k == 0 else f"{stem}__copy{k}"
+                place(img, out / dst_split / "images" / f"{out_stem}{img.suffix}")
+                (out / dst_split / "labels" / f"{out_stem}.txt").write_text(text, encoding="utf-8")
             counts["images"][(dst_split, name)] += 1
+            if copies:
+                counts["copies"][name] += copies
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,12 +107,26 @@ def main(argv: list[str] | None = None) -> int:
     names = cfg["names"]
     if args.out.exists():
         shutil.rmtree(args.out)
-    counts = {"images": Counter(), "boxes": Counter(), "dropped_empty": Counter()}
+    over = cfg.get("oversample")
+    repeat = (names.index(over["class"]), over["extra_copies"]) if over else None
+    counts = {
+        "images": Counter(),
+        "boxes": Counter(),
+        "dropped_empty": Counter(),
+        "copies": Counter(),
+    }
     for spec_text in args.source:
         name, roots = spec_text.split("=", 1)
         images_root, labels_root = (Path(p) for p in roots.split(","))
         add_source(
-            name, images_root, labels_root, cfg["sources"][name], args.out, len(names), counts
+            name,
+            images_root,
+            labels_root,
+            cfg["sources"][name],
+            args.out,
+            len(names),
+            counts,
+            repeat,
         )
     splits = sorted({s for s, _ in counts["images"]})
     data = {"path": ".", "names": names, "nc": len(names)} | {
@@ -103,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
             s: {names[c]: counts["boxes"][(s, c)] for c in range(len(names))} for s in splits
         },
         "dropped_empty": dict(counts["dropped_empty"]),
+        # images and boxes above count each image once; these are the repeats on top, in train
+        "extra_copies": dict(counts["copies"]),
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
