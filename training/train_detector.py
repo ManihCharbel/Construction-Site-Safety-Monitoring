@@ -1,8 +1,9 @@
 """Train a YOLO detector with Ultralytics: the machine teacher for pseudo-labelling, and later
 the YOLO26n node detector (S1-5). Settings come from a file in training/configs/.
 
-Runs in Colab or Kaggle. Checkpoints go to --project (put it on Drive) and a dropped
-session resumes from the last checkpoint when the same command is run again:
+Runs in Colab or Kaggle. Checkpoints go to --project (Drive on Colab, the saved output folder
+on Kaggle) and a dropped session resumes from the last checkpoint when the same command is
+run again. A finished run is not trained again, so the scoring cells can be rerun:
 
     python training/train_detector.py --data-dir /content/data/cs_detection_clean \
         --config training/configs/teacher.yaml \
@@ -29,6 +30,14 @@ def dataset_yaml(data_dir: Path, out: Path) -> Path:
     return out
 
 
+def finished(last: Path) -> bool:
+    """Ultralytics sets a checkpoint's epoch to -1 when the run ends (all epochs done or
+    stopped early); such a checkpoint cannot be resumed."""
+    import torch
+
+    return torch.load(last, map_location="cpu", weights_only=False).get("epoch", -1) == -1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Train a YOLO detector")
     parser.add_argument("--data-dir", type=Path, required=True, help="dataset root with data.yaml")
@@ -43,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     cfg = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     run = args.project / args.name
     last = run / "weights" / "last.pt"
-    if last.exists():
+    if last.exists() and finished(last):
+        print(f"already trained: {last}", flush=True)
+    elif last.exists():
         print(f"resuming {last}", flush=True)
         YOLO(str(last)).train(resume=True)
     else:

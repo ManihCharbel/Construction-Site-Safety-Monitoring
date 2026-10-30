@@ -35,13 +35,16 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
   Output: `<dir>/clean` (YOLO layout), `<dir>/removed/<reason>`, `<dir>/manifest.csv` (one row per image: decision, reason and every measurement) and `<dir>/summary.json`.
 - `review_cleaning.py`: an offline HTML page of every kept and removed image with its boxes, grouped by decision, with the line to paste into the overrides file to reverse one (`--zip <zip> --out <dir>`).
 - `eda_cleaning.py`: charts comparing the kept images with the removed ones (decisions, splits, image size, brightness, tilt, person size, people per image, person position), sample photos per decision, and `tables.json` with the numbers (`--out <dir>`; needs matplotlib).
-- `train_detector.py`: trains a YOLO detector from a settings file in `configs/` (`teacher.yaml`: the YOLO26m machine teacher for pseudo-labelling). It saves to Drive and resumes a dropped Colab session from the last checkpoint.
+- `train_detector.py`: trains a YOLO detector from a settings file in `configs/` (`teacher.yaml`: the YOLO26m machine teacher for pseudo-labelling). It saves to Drive (on Kaggle, the notebook's output), resumes a dropped session from the last checkpoint and does not retrain a finished run.
 - `evaluate_detector.py`: scores any detector on a labelled test set with `eval/detection_metrics.py`. It reports precision, recall (with a 95% interval), F1, mAP@0.5, mAP@0.5:0.95, recall by object size and a confusion matrix, as JSON plus a Markdown table. With `--zero-shot` it scores YOLOE-26n with our class names as text prompts (S1-10), using the same rules. Class mappings for each test set are in `configs/eval/`. Accuracy is not reported: detection has no true negatives, so it is not defined.
 - `pseudo_label_machines.py`: adds the teacher's machine boxes to a dataset, for every machine not already boxed. It fills in machines missing from CS_Detection and labels the machines in Construction_workers and Construction-PPE. Borderline boxes go to a review list (S1-2). Thresholds are under `pseudo_label_machines` in `configs/default.yaml`.
 - `build_training_set.py`: merges the pseudo-labelled datasets into one training set, laid out as described in `configs/training_set.yaml`. It has train and valid splits only, because test images must be hand-labelled (rule 6).
+- `notebook_data.py`: lets the notebooks run on Colab or Kaggle. It finds each dataset by its zip name, as a zip on Drive or as a Kaggle dataset (zipped or unzipped), copies it to the local disk, finds earlier notebooks' weights, and brings back an earlier Kaggle run's checkpoints so training resumes.
 - `export.py`, `parity_check.py` (S1-6)
 
-## Notebooks (Colab), in order
+## Notebooks (Colab or Kaggle), in order
+
+On Colab the notebooks read the zips from the shared Drive folder (set `SHARED` in the first cell) and write back to it. On Kaggle, upload the same zips once as a private dataset and add it to each notebook as an input, with the previous notebook's output; turn on a T4 GPU and Internet, add the `GITHUB_TOKEN` secret, and run with Save Version > Save & Run All. Outputs are saved in `/kaggle/working`. To resume a run that stopped, add that version's output as an input and run again.
 
 1. `notebooks/train_teacher.ipynb`: trains the YOLO26m machine teacher on the clean CS_Detection, then scores it and the YOLOE zero-shot baseline on the clean CS_Detection test split and on Peru Construction.
 2. `notebooks/pseudo_label.ipynb`: adds person boxes to CS_Detection and the missing ones to Construction-PPE (COCO YOLO), machine boxes from the teacher to all three datasets, then builds the training set.
