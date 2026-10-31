@@ -59,15 +59,20 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
   python training/cleaning_record.py --dataset cs_detection --root <cs_detection_compare> --out docs/data-cleaning
   python training/cleaning_record.py --dataset construction_ppe --root <clean/construction_ppe> --out docs/data-cleaning
   ```
-- `plot_results.py` (S1-5, S1-10): draws the scores from `evaluate_detector.py` as four charts for the report and the demo: precision, recall and mAP@0.5 of every detector on both test sets, recall per machine class, recall by box size (machines on CS_Detection, people on Peru) and the fine-tuned model's most common mistakes. Each detector keeps its colour in every chart; a 1280 px run is hatched. Download the run's `results/detector` and `results/teacher` folders first:
+- `plot_results.py` (S1-5, S1-10): draws the scores from `evaluate_detector.py` as four charts for the report and the demo: precision, recall and mAP@0.5 of every detector on both test sets, recall per machine class, recall by box size (machines on CS_Detection, people on Peru) and the newest fine-tuned model's most common mistakes. Each detector keeps its colour in every chart; a 1280 px run is hatched. The charts go in `docs/results/`, listed in its `README.md`. Download the run's `results/detector` and `results/teacher` folders first:
 
   ```
-  python training/plot_results.py --results <results/detector> <results/teacher> --out data/reports/detector_charts
+  python training/plot_results.py --results <results/detector> <results/teacher> --out docs/results
   ```
-- `plot_video_check.py` (S1-5, S1-10): once a `video_check.py` run's sheets are filled in, draws `people.png` and `machines.png`, each comparing the fine-tuned model with the two baselines: miss and invent rate over all clips, and miss rate per clip. Same colours as `plot_results.py`:
+- `benchmark_detectors.py` (S1-5, S1-10): parameters per frame, GFLOPs, weights file size and CPU time per frame of each detector, written to one `.json`. A zero-shot YOLOE model has its text prompts fused into its head first. The time is the laptop's, for ranking the detectors; the Pi's is measured in S1-6:
 
   ```
-  python training/plot_video_check.py --check data/video_check_all --out data/reports/video_check_charts
+  python training/benchmark_detectors.py --frames data/video_check_all/frames --model yolo26n_v2=<best.pt> --model yolo26n_stock=yolo26n.pt --model yoloe26n_zeroshot=yoloe-26n-seg.pt --out data/results/benchmark/laptop_cpu.json
+  ```
+- `plot_video_check.py` (S1-5, S1-10): once a `video_check.py` run's sheets are filled in, draws `people.png` and `machines.png`, each comparing the fine-tuned models with the two baselines: miss and invent rate over every reviewed frame. With `--benchmark`, also `size_and_speed.png`: each detector's cost per frame next to the share of people it missed. Same colours as `plot_results.py`:
+
+  ```
+  python training/plot_video_check.py --check data/video_check_v2 --benchmark data/results/benchmark/laptop_cpu.json --out docs/results
   ```
 - `export.py`, `parity_check.py` (S1-6)
 

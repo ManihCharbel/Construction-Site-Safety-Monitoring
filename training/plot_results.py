@@ -29,19 +29,31 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-# file-name prefix -> label and colour (reference palette, slots 1 to 4 in order)
+# file-name prefix -> label and colour (reference palette, slots 1 to 5); dict order is the
+# drawing order, so the two fine-tuned runs sit side by side
 DETECTORS = {
-    "yolo26n_v1": ("Fine-tuned YOLO26n", "#2a78d6"),
+    "yolo26n_v1": ("Fine-tuned YOLO26n v1", "#2a78d6"),
+    "yolo26n_v2": ("Fine-tuned YOLO26n v2", "#e87ba4"),
     "yolo26n_stock": ("Stock YOLO26n", "#eb6834"),
     "yoloe26n_zeroshot": ("YOLOE-26n zero-shot", "#1baf7a"),
     "yolo26m_cs_v1": ("YOLO26m teacher", "#eda100"),
 }
-SPARE = ["#e87ba4", "#008300", "#6250d6", "#e34948"]  # slots 5 to 8, for other runs
-TUNED = "yolo26n_v1"
+SPARE = ["#008300", "#6250d6", "#e34948"]  # slots 6 to 8, for other runs
+FINE_TUNED = ["yolo26n_v2", "yolo26n_v1"]  # newest first: the run the single-model charts show
+TUNED = FINE_TUNED[0]
 SURFACE, INK, INK_2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 SIZES = ("small", "medium", "large")
 BACKGROUND = "background"
 TESTS = {"cs_test": "CS_Detection test split (machines)", "peru": "Peru Construction"}
+
+
+def newest_tuned(runs: list[dict], test: str = "cs_test") -> dict | None:
+    """The newest fine-tuned run scored on `test`, at 640 px when there is one."""
+    for d in FINE_TUNED:
+        found = [r for r in runs if r["detector"] == d and r["test"] == test]
+        if found:
+            return min(found, key=lambda r: r["size"] != 640)
+    return None
 
 
 def load(dirs: list[Path]) -> list[dict]:
@@ -152,7 +164,9 @@ def save(fig, path: Path, note: str | None = None) -> Path:
 def overview(runs: list[dict], styles: dict, out: Path) -> Path:
     metrics = [("precision", "Precision"), ("recall", "Recall"), ("map50", "mAP@0.5")]
     tests = [t for t in TESTS if any(r["test"] == t for r in runs)]
-    fig, axes = figure(6 * len(tests), 4.2, len(tests))
+    per_panel = max(sum(r["test"] == t for r in runs) for t in tests)
+    # room for every bar's value label once a panel holds more than four bars per metric
+    fig, axes = figure(max(6, 1.3 * per_panel) * len(tests), 4.2, len(tests))
     for ax, test in zip(axes, tests, strict=True):
         series = [(r, [r["overall"][k] for k, _ in metrics]) for r in runs if r["test"] == test]
         grouped(ax, [m for _, m in metrics], series, styles)
@@ -171,7 +185,7 @@ def per_class(runs: list[dict], styles: dict, out: Path) -> Path | None:
     cs = [r for r in runs if r["test"] == "cs_test" and r["detector"] != "yolo26n_stock"]
     if not cs:
         return None
-    ref = next((r for r in cs if r["detector"] == TUNED), cs[0])
+    ref = newest_tuned(cs) or cs[0]
     classes = [c for c, v in ref["per_class"].items() if v["gt"]]
     classes.sort(key=lambda c: ref["per_class"][c]["recall"] or 0)
     fig, (ax,) = figure(8, 0.2 * len(classes) * len(cs) + 1.5)
@@ -234,7 +248,7 @@ def describe(key: str) -> str:
 
 
 def mistakes(runs: list[dict], styles: dict, out: Path, top: int = 10) -> Path | None:
-    r = next((r for r in runs if r["detector"] == TUNED and r["test"] == "cs_test"), None)
+    r = newest_tuned(runs)
     if r is None:
         return None
     wrong = [(k, n) for k, n in r["confusion"].items() if len(set(k.split(" -> "))) == 2]
