@@ -1,0 +1,4 @@
+# For scoring a stock COCO-pretrained model (evaluate_detector.py --pred-map). COCO has
+# person and truck but no construction machines; its other classes are dropped.
+person: person
+truck: truck

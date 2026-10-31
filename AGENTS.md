@@ -61,7 +61,6 @@ Training runs in Colab or Kaggle, never on the Pi. Notebooks live in `training/`
 ## Rules agents must follow
 
 1. **Never commit datasets, weights, footage or evidence.** `.gitignore` blocks `data/`, `weights/`, `footage/`, `*.pt`, `*.onnx`, `*.param`, `*.bin`, `*.mp4`, `*.jpg`. They live in the shared Drive folder (see `CONTRIBUTING.md`). Only links, indexes and small test fixtures (synthetic images, a few KB) go in git.
-2. **Respect dataset and model licences.** Detector training data is CC BY 4.0 only (CS_Detection, Peru Construction, Construction Site Safety); keep attributions in `training/README.md`. MOCS and ACID are research-only and must not be used. SH17 is CC BY-NC-SA (non-commercial). Ultralytics is AGPL-3.0; the keremberke weights have no stated licence. Record any new data or model with its licence in `docs/decisions.md` before use.
 3. **No tracker and no face recognition.** Do not add ByteTrack, BoT-SORT, re-identification, embeddings or any per-worker ID. The persistence vote works by box overlap at the same place (D5, D10). Do not add any model that identifies people.
 4. **Thresholds and sizes live in config, not code.** Occlusion fraction, crop cap, crop size, padding, vote window, cooldown, danger-zone radii, confidence thresholds and pseudo-label thresholds are in `configs/default.yaml`. Code reads them; it never hard-codes them.
 5. **Train on original images.** Never use Roboflow's augmented or pre-rotated export copies for training.
@@ -86,7 +85,7 @@ Section 6 of the architecture doc, D1 to D24. In short:
 - D16, D17 camera health, no silent failures; feedback loop with shadow deployment (logging only in this edition).
 - D18, D19, D20 Raspberry Pi edge nodes; CPU first; fully offline delivery with ntfy.
 - D21 equal-weight event-level metrics.
-- D23, D24 officer app served by the hub; detector fine-tuned on CC BY 4.0 data with automatic person labels.
+- D23, D24 officer app served by the hub; detector fine-tuned on public construction datasets with automatic person labels.
 
 If a task seems to need one of these changed, stop and tell the user. Do not implement the change.
 
