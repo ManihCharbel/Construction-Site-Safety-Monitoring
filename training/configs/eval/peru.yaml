@@ -1,0 +1,20 @@
+# Peru Construction (Del Savio et al., 2021): fixed site cameras, 3840x2160, hand-labelled.
+# Test only, never trained on (proposed D25). Its files carry no class list; this order was
+# checked against the drawn labels (tower cranes, people, trucks) in data/reports.
+name: Peru Construction
+dataset_names: [dump_truck, excavator, concrete_mixer_truck, skid_steer, tower_crane, truck_crane, truck, person]
+map:
+  dump_truck: dump_truck
+  excavator: excavator
+  concrete_mixer_truck: cement_truck
+  skid_steer: ignore        # no matching class: predictions on it are neither hits nor false alarms
+  tower_crane: tower_crane
+  truck_crane: ignore      # most of its boxes are a concrete pump boom or crane parts, not truck
+                            # cranes (8 drawn samples checked); we have no class for them
+  truck: truck
+  person: person            # becomes an ignore region for a model without a person class
+model_classes: [backhoe_loader, cement_truck, compactor, dozer, dump_truck, excavator, grader,
+                mobile_crane, tower_crane, truck, wheel_loader, person]
+prompts:
+  cement_truck: concrete mixer truck
+  compactor: road roller compactor

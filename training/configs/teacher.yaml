@@ -1,0 +1,22 @@
+# Machine teacher for pseudo-labelling (runs in Colab only, never on the Pi). A larger model
+# than the node's YOLO26n: it labels machines in Construction_workers and Construction-PPE and
+# fills in boxes missing from CS_Detection, and its labels are reviewed before use.
+model: yolo26m.pt            # COCO-pretrained start
+train:
+  epochs: 80
+  patience: 20               # stop when validation mAP has not improved for this many epochs
+  imgsz: 640
+  batch: 16                  # fits a 16 GB T4 for yolo26m at 640
+  workers: 4
+  seed: 0
+  cos_lr: true
+  # Training-time augmentation (not Roboflow's pre-made copies, so rule 5 is kept).
+  # Fixed site cameras never see a turned or upside-down scene, so no rotation or vertical flip.
+  degrees: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  mosaic: 1.0
+  close_mosaic: 10           # last epochs without mosaic, on whole images
+  hsv_h: 0.015
+  hsv_s: 0.7
+  hsv_v: 0.4

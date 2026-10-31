@@ -21,6 +21,7 @@ dev = [
     "pytest>=8.0",
     "httpx>=0.27",
     "ruff>=0.4",
+    "matplotlib>=3.8",  # training/eda_cleaning.py, laptop only
 ]
 # Install on the Pi only; not needed on laptops for recorded video.
 pi = [
