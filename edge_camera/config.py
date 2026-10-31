@@ -5,6 +5,8 @@ from typing import Any
 
 import yaml
 
+from edge_camera.schema import EventType, Severity
+
 REQUIRED_SECTIONS = (
     "detector",
     "quality_gate",
@@ -15,6 +17,86 @@ REQUIRED_SECTIONS = (
     "delivery",
     "node",
 )
+
+# Every key the code may read. A misspelt key would otherwise be ignored silently and the
+# code would run on a default the team never chose, so unknown keys are rejected.
+ALLOWED_KEYS: dict[str, frozenset[str]] = {
+    "detector": frozenset({"model", "input_size", "precision", "confidence", "classes"}),
+    "quality_gate": frozenset(
+        {
+            "max_occlusion_fraction",
+            "min_box_height_px",
+            "min_confidence",
+            "require_head_in_view",
+            "max_crops_per_frame",
+        }
+    ),
+    "ppe": frozenset(
+        {
+            "model",
+            "crop_size",
+            "crop_padding",
+            "head_region_fraction",
+            "torso_region",
+            "min_box_confidence",
+            "fallback_full_frame_hz",
+        }
+    ),
+    "vote": frozenset({"window_checks", "required_flags", "max_window_seconds", "same_place_iou"}),
+    "geometry": frozenset(
+        {
+            "activity_window_seconds",
+            "activity_min_change",
+            "operator_inside_fraction",
+            "use_image_space_zones",
+            "danger_radius_m",
+        }
+    ),
+    "rules": frozenset(
+        {
+            "cooldown_seconds",
+            "escalate_after_seconds",
+            "clip_before_seconds",
+            "clip_after_seconds",
+            "photos_per_event",
+            "severity",
+        }
+    ),
+    "delivery": frozenset({"hub_url", "ntfy_url", "ntfy_topic", "queue_dir", "retry_seconds"}),
+    "node": frozenset({"target_fps", "buzzer_gpio", "evidence_dir"}),
+    # Read only by training/; optional for nodes.
+    "pseudo_label": frozenset(
+        {
+            "keep_confidence",
+            "review_range",
+            "operator_inside_fraction",
+            "existing_person_iou",
+            "spot_check_max_rate",
+            "input_size",
+        }
+    ),
+    "pseudo_label_machines": frozenset({"keep_confidence", "review_range", "existing_box_iou"}),
+    "dataset_cleaning": frozenset(
+        {
+            "black_level",
+            "tilt_sliver_min_run_px",
+            "tilt_sliver_min_cross_px",
+            "tilt_min_corners",
+            "tilt_hull_fill",
+            "same_orientation_corr",
+            "dark_mean",
+            "washed_mean",
+            "low_std",
+            "noise_sp_frac",
+            "near_dup_hamming",
+            "near_dup_corr",
+            "drop_name_patterns",
+            "video_name_pattern",
+            "letterbox_jpeg_quality",
+            "orientation_hint_max_gap",
+        }
+    ),
+}
 
 
 class ConfigError(ValueError):
@@ -29,8 +111,22 @@ def load_config(path: str | Path) -> dict[str, Any]:
     missing = [s for s in REQUIRED_SECTIONS if s not in cfg]
     if missing:
         raise ConfigError(f"{path}: missing sections {missing}")
+    _check_keys(cfg, path)
     _check_ranges(cfg)
+    _check_names(cfg)
     return cfg
+
+
+def _check_keys(cfg: dict[str, Any], path: str | Path) -> None:
+    unknown_sections = sorted(set(cfg) - set(ALLOWED_KEYS))
+    if unknown_sections:
+        raise ConfigError(f"{path}: unknown sections {unknown_sections}")
+    for section, keys in cfg.items():
+        if not isinstance(keys, dict):
+            raise ConfigError(f"{path}: section {section} must be a mapping")
+        unknown = sorted(set(keys) - ALLOWED_KEYS[section])
+        if unknown:
+            raise ConfigError(f"{path}: unknown keys in {section}: {unknown}")
 
 
 def _check_ranges(cfg: dict[str, Any]) -> None:
@@ -44,3 +140,21 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
         raise ConfigError("vote.required_flags cannot exceed vote.window_checks")
     if cfg["rules"]["cooldown_seconds"] < 0:
         raise ConfigError("rules.cooldown_seconds must be non-negative")
+
+
+def _check_names(cfg: dict[str, Any]) -> None:
+    """Names used across sections must match the detector classes and the event message."""
+    classes = cfg["detector"]["classes"]
+    if "person" not in classes:
+        raise ConfigError("detector.classes must include person")
+    unknown_machines = sorted(set(cfg["geometry"]["danger_radius_m"]) - set(classes))
+    if unknown_machines:
+        raise ConfigError(f"geometry.danger_radius_m names unknown classes {unknown_machines}")
+    severity = cfg["rules"]["severity"]
+    types = {t.value for t in EventType}
+    if set(severity) != types:
+        raise ConfigError(f"rules.severity must list exactly the event types {sorted(types)}")
+    tiers = {s.value for s in Severity}
+    bad_tiers = sorted({v for v in severity.values() if v not in tiers})
+    if bad_tiers:
+        raise ConfigError(f"rules.severity uses unknown tiers {bad_tiers}; allowed {sorted(tiers)}")

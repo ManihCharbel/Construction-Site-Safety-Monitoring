@@ -1,0 +1,46 @@
+# The node detector's training set (S1-4), built by training/build_training_set.py from
+# label trees that already carry the pseudo-labels (training/notebooks/pseudo_label.ipynb).
+#
+# Class ids: CS_Detection's 11 machine classes keep their ids 0-10 and person is 11, so
+# CS_Detection labels need no renumbering. Construction_workers' Worker (0) and
+# Construction-PPE's person (0) are renumbered to 11 by pseudo_label_machines.py --remap 0:11.
+#
+# Where the people come from: CS_Detection shows machines and few people (its people are
+# pseudo-labelled so the few there are not learned as background). Construction-PPE gives
+# close-up people, about a quarter without a helmet; Construction_workers gives workers at
+# site distance.
+#
+# Proposed, not yet decided (S1-4): truck and cement_truck are kept as classes. Dropping them
+# would teach the model that trucks are background. If kept, configs/default.yaml
+# detector.classes must list them too (no danger zone, like tower_crane).
+#
+# Person recall: train_set_v1 had a person in 2,388 of its 9,004 train images (27%). From
+# train_set_v2, every train image with a person is listed once more (valid is never
+# repeated), so about 42% of what training sees shows a person.
+oversample:
+  class: person
+  extra_copies: 1
+names: [backhoe_loader, cement_truck, compactor, dozer, dump_truck, excavator, grader,
+        mobile_crane, tower_crane, truck, wheel_loader, person]
+
+# Source split -> training-set split. No test split: test images must be hand-labelled and
+# never pseudo-labelled (AGENTS.md rule 6). The CS_Detection test split is scored with its
+# original hand labels instead (training/configs/eval/cs_detection.yaml).
+sources:
+  cs_detection:
+    splits: {train: train, valid: valid}
+    drop_empty: false
+  construction_workers:
+    splits: {train: train, valid: valid, test: valid}
+    # 360 images come with no worker labelled: unlabelled workers or real negatives is not
+    # yet checked. Unlabelled workers would teach the model to ignore people. drop_empty runs
+    # after the teacher adds machines, so only the 61 still empty are left out; the other 299
+    # are in (docs/training-data.md, known gaps).
+    drop_empty: true
+  construction_ppe:
+    # cleaned by training/prepare_construction_ppe.py; its test split is
+    # trained on too, since the detector is tested on the CS_Detection test split, Peru (reported only) and video frames
+    splits: {train: train, valid: valid, test: valid}
+    # images still without a box after pseudo-labelling are kept as negatives; the S1-2
+    # spot check looks at them
+    drop_empty: false
