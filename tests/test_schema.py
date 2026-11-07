@@ -9,6 +9,7 @@ import pytest
 
 from edge_camera.schema import (
     Box,
+    Confirmation,
     Crop,
     Detection,
     Event,
@@ -164,3 +165,9 @@ def test_boxes_that_only_touch_do_not_intersect():
     a = Box(0, 0, 10, 10)
     assert a.intersection(Box(10, 0, 20, 10)) is None
     assert a.iou(Box(20, 20, 30, 30)) == 0.0
+
+
+def test_confirmation_times_must_be_in_order():
+    Confirmation(EventType.NO_HELMET, Box(0, 0, 10, 10), first_seen=1.0, confirmed_at=1.0)
+    with pytest.raises(SchemaError):
+        Confirmation(EventType.NO_HELMET, Box(0, 0, 10, 10), first_seen=2.0, confirmed_at=1.0)
