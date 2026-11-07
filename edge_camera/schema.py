@@ -82,9 +82,27 @@ class Box:
         return self.y2 - self.y1
 
     @property
+    def area(self) -> float:
+        return self.width * self.height
+
+    @property
     def foot_point(self) -> tuple[float, float]:
         """Bottom centre: where a standing person touches the ground (doc 2.5)."""
         return ((self.x1 + self.x2) / 2, self.y2)
+
+    def intersection(self, other: Box) -> Box | None:
+        """The overlapping area, or None when the boxes only touch or do not meet."""
+        x1, y1 = max(self.x1, other.x1), max(self.y1, other.y1)
+        x2, y2 = min(self.x2, other.x2), min(self.y2, other.y2)
+        if x2 <= x1 or y2 <= y1:
+            return None
+        return Box(x1, y1, x2, y2)
+
+    def iou(self, other: Box) -> float:
+        overlap = self.intersection(other)
+        if overlap is None:
+            return 0.0
+        return overlap.area / (self.area + other.area - overlap.area)
 
     def as_list(self) -> list[float]:
         return [self.x1, self.y1, self.x2, self.y2]
@@ -114,6 +132,32 @@ class Detection:
     @property
     def is_person(self) -> bool:
         return self.label == "person"
+
+
+class GateReason(StrEnum):
+    """Why the quality gate did not send a person to the PPE check this frame (doc 2.2)."""
+
+    LOW_CONFIDENCE = "low_confidence"
+    TOO_SMALL = "too_small"
+    OCCLUDED = "occluded"
+    HEAD_NOT_IN_VIEW = "head_not_in_view"
+    # Clear enough to judge, but over the per-frame crop cap; judged in a later frame.
+    DEFERRED = "deferred"
+
+
+@dataclass(frozen=True, slots=True)
+class GateResult:
+    """The gate's decision on one person. `reason` is None when the person is sent to the
+    PPE check. `occlusion` is the share of the box covered by people in front, kept for
+    logging and the coverage metric whatever the decision."""
+
+    detection: Detection
+    occlusion: float
+    reason: GateReason | None = None
+
+    @property
+    def passed(self) -> bool:
+        return self.reason is None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
