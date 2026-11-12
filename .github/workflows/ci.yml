@@ -17,3 +17,18 @@ jobs:
       - run: pip install -e ".[dev,export-check]"
       - run: ruff check . && ruff format --check .
       - run: pytest
+  hub-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker build -f site_server/Dockerfile -t site-safety-hub .
+      - name: Check container health
+        run: |
+          docker run -d --name hub -p 127.0.0.1:8000:8000 site-safety-hub
+          trap 'docker logs hub; docker rm -f hub' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then exit 0; fi
+            sleep 1
+          done
+          exit 1
