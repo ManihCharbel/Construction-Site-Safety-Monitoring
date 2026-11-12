@@ -215,8 +215,9 @@ review actions, history filtering and the full dashboard remain S4 work.
 returns person and allowed machine detections from one full-frame inference.
 No tracker, identity, extra person model, PPE model, or PPE rule is added.
 
-The PPE owner can consume these detections and the original frame, implement
-`gate.py` and `ppe.py`, and return the existing `Crop` and `PPEResult` types.
+The PPE owner can consume these detections and the original frame, review/reuse
+the existing `gate.py` branch, implement `ppe.py`, and return the existing `Crop`
+and `PPEResult` types.
 The existing quality-gate/PPE config sections and tri-state enum remain intact.
 `write_photos` consumes an existing confirmed `Event`; it does not decide which
 worker violates a rule. Real-event voting/rules belong to S2/S4, and must replace
