@@ -5,6 +5,9 @@ detector:
   input_size: 640
   precision: fp32           # fp32 or int8; int8 chosen in S1-9 if recall holds
   confidence: 0.25          # low on purpose: recall over precision (D4)
+  nms_iou: 0.7             # used only for raw one-to-many exports (e.g. NCNN)
+  max_detections: 300
+  threads: 4               # CPU inference workers; benchmark on the target Pi
   classes:
     - person
     - excavator
@@ -60,6 +63,8 @@ rules:                       # doc 2.6
   clip_before_seconds: 3
   clip_after_seconds: 3
   photos_per_event: 3
+  clip_crf: 23              # software H.264 encoding after confirmation; lower means larger files
+  clip_preset: veryfast
   severity:
     no_helmet: urgent
     in_machine_danger_zone: urgent
