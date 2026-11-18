@@ -91,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
             imgsz=cfg["input_size"],
             conf=cfg["confidence"],
             iou=cfg["nms_iou"],
+            # YOLOE.predict defaults to agnostic NMS; pin both sides to the node's setting.
+            agnostic_nms=cfg["nms_agnostic"],
             max_det=cfg["max_detections"],
             rect=False,
             device="cpu",
