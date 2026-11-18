@@ -4,11 +4,20 @@ All timings are CPU only unless stated. Record the machine, input size, batch si
 
 ## PPE candidates on a laptop (S0-8)
 
+Measured with `eval/benchmark_ppe.py`: each candidate exported to a static ONNX file and timed in ONNX Runtime with 4 threads (the Pi 5 has 4 cores), median over 30 batches of 8 crops after a warm-up. Machine: 12th Gen Intel Core i7-1255U laptop.
+
 | Model | Params | Classes | Licence | Input | Batch | ms per batch | Machine |
 |---|---|---|---|---|---|---|---|
-| Vinayakmane47 PPE_detection_YOLO | | | MIT | 256 | 8 | | |
-| keremberke yolov8n-hard-hat | | | not stated | 256 | 8 | | |
-| SH17 | | | CC BY-NC-SA 4.0 | 256 | 8 | | |
+| Vinayakmane47 PPE_detection_YOLO (`ppe.pt`, YOLOv8l) | 43.6 M | 10 | MIT | 256 | 8 | 1,422 | i7-1255U, ONNX Runtime |
+| keremberke yolov8n-hard-hat | 3.0 M | 2 | not stated | 256 | 8 | 90 | i7-1255U, ONNX Runtime |
+| SH17 YOLOv9t | 2.0 M | 17 | CC BY-NC-SA 4.0 | 256 | 8 | 84 | i7-1255U, ONNX Runtime |
+| SH17 YOLOv10n | 2.7 M | 17 | CC BY-NC-SA 4.0 | 256 | 8 | 96 | i7-1255U, ONNX Runtime |
+| SH17 YOLOv8n | 3.0 M | 17 | CC BY-NC-SA 4.0 | 256 | 8 | 116 | i7-1255U, ONNX Runtime |
+| SH17 YOLOv8s | 11.1 M | 17 | CC BY-NC-SA 4.0 | 256 | 8 | 292 | i7-1255U, ONNX Runtime |
+
+keremberke and SH17 YOLOv8n are the same network size (3.0 M parameters, 1.3 GFLOPs per crop); their 90 and 116 ms show how much laptop times vary between runs. SH17 publishes YOLOv8, v9 and v10 weights in several sizes; the nano ones and YOLOv8s were timed. Vinayakmane47's other file, `best.pt`, is an old YOLOv5 model that its own code does not load.
+
+For scale: the fine-tuned YOLOE-26n detector at 640 px takes 83 ms per frame in ONNX Runtime on the same laptop, and YOLO26n takes about 67 ms on the Pi 5 CPU with NCNN (doc 3.2). If the PPE models scale the same way, a nano candidate's batch of 8 crops costs about one detector pass on the Pi, and the detector plus PPE stay near the 200 ms a frame that 5 frames per second allows. This is an estimate until S1-8 measures it on the Pi.
 
 ## Pi 5 bring-up (S1-7)
 
