@@ -21,7 +21,7 @@ Every rate is within the 10% limit (`pseudo_label.spot_check_max_rate`), so the 
 - the 2,385 train images with a person are listed twice;
 - training starts at lr 0.001, ten times lower than Ultralytics' automatic choice (`training/configs/yolo26n_v1.yaml`).
 
-Every detector is scored by `evaluate_detector.py` with the same rules: operating confidence 0.25 (`detector.confidence`), IoU 0.5, 640 px input unless noted. The YOLO26m machine teacher (`yolo26m_cs_v1`, from `notebooks/train_teacher.ipynb`) has no person class and is listed for reference. Size buckets are box area at the detector input: small under 32 x 32 px, medium up to 96 x 96 px, large above. Charts of the test-set scores are in `docs/results/`.
+Every detector is scored by `evaluate_detector.py` with the same rules: operating confidence 0.25 (`detector.confidence`), IoU 0.5, 640 px input unless noted. The YOLO26m machine teacher (`yolo26m_cs_v1`, from `notebooks/train_teacher.ipynb`) has no person class and is listed for reference. Size buckets are box area at the detector input: small under 32 x 32 px, medium up to 96 x 96 px, large above. Charts of the CS_Detection scores and of the tune frames are in `docs/results/`.
 
 ### CS_Detection clean test split: machines
 
@@ -124,15 +124,16 @@ Fully visible objects:
 
 ### Size and speed
 
-Measured with `benchmark_detectors.py`: parameters and GFLOPs that run on each frame at 640 px, and the median PyTorch inference step on a 12th Gen Intel Core i7-1255U laptop with 4 threads over 120 frames. The laptop time ranks the detectors; the Pi's time comes in S1-6 and S1-9. YOLOE-26n is the published `yoloe-26n-seg.pt`; its text prompts are fused into its head and its prompt encoders, which run once when the classes are set, are not counted.
+Measured with `benchmark_detectors.py`, every detector in one run (2026-11-18): parameters and GFLOPs that run on each frame at 640 px, and the median PyTorch inference step on a 12th Gen Intel Core i7-1255U laptop with 4 threads over 120 frames. The laptop time ranks the detectors; the Pi's time comes in S1-6 and S1-9. YOLOE-26n zero-shot is the published `yoloe-26n-seg.pt`; its text prompts are fused into its head and its prompt encoders, which run once when the classes are set, are not counted. Charts: `docs/results/size_and_speed.png` and `size_and_speed_public.png`.
 
 | Detector | Parameters | GFLOPs | Weights file | Laptop CPU per frame |
 | --- | --- | --- | --- | --- |
-| Fine-tuned YOLO26n | 2.54 M | 6.1 | 5.5 MB | 54 ms |
-| Stock COCO YOLO26n | 2.57 M | 6.2 | 5.5 MB | 63 ms |
-| YOLOE-26n zero-shot | 3.09 M | 10.4 | 11.7 MB | 81 ms |
+| Fine-tuned YOLO26n | 2.54 M | 6.1 | 5.5 MB | 46 ms |
+| Fine-tuned YOLOE-26n v2 | 2.54 M | 6.1 | 5.5 MB | 52 ms |
+| Stock COCO YOLO26n | 2.57 M | 6.2 | 5.5 MB | 45 ms |
+| YOLOE-26n zero-shot | 3.09 M | 10.4 | 11.7 MB | 63 ms |
 
-The two YOLO26n models have the same network, so their time difference is run-to-run noise on the laptop.
+The fine-tuned YOLO26n, the fine-tuned YOLOE-26n and stock YOLO26n have the same network, so their time differences (45 to 52 ms) are run-to-run noise on the laptop.
 
 ## Fine-tuned YOLOE-26n: people and machines in one model (2026-11-13 to 2026-11-14)
 
@@ -149,7 +150,7 @@ The first idea was to combine them: run both on every frame, take the people fro
 
 | | Fine-tuned YOLO26n alone | Both models |
 | --- | --- | --- |
-| Laptop CPU per frame | 54 ms | 135 ms (54 + 81) |
+| Laptop CPU per frame | 46 ms | 108 ms (46 + 63) |
 | Parameters | 2.54 M | 5.63 M |
 | GFLOPs per frame | 6.1 | 16.5 |
 | Weights files | 5.5 MB | 17.2 MB |
@@ -177,7 +178,7 @@ The steps:
 
 ### The 130 tune frames
 
-Scored as above.
+Scored as above. Charts: `docs/results/tune_frames_recall.png` and `tune_frames_precision.png`.
 
 All objects:
 
@@ -201,16 +202,18 @@ Fully visible objects:
 
 ## Fine-tuned YOLOE-26n against public construction detectors
 
-The same 130 frames and scoring, against the public construction detectors with downloadable weights. Each model's classes are mapped to ours where they match; a model with a single machine class is scored by any machine class only.
+The same 130 frames and scoring, against the public construction detectors with downloadable weights. Each model's classes are mapped to ours where they match; a model with a single machine class is scored by any machine class only. Charts: `docs/results/tune_frames_public_recall.png` and `tune_frames_public_precision.png`.
 
-| Detector | Parameters | GFLOPs | People found | People precision | Machines, right class | Machines, any class |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Fine-tuned YOLOE-26n v2** | 2.54 M | 6.1 | **91 of 103 (88%)** | 75% | 84 of 126 (67%) | 108 of 140 (77%) |
-| [Construction-Hazard-Detection](https://github.com/yihong1120/Construction-Hazard-Detection) YOLO26n | 2.5 M | 5.9 | 57 of 103 (55%) | 84% | one machinery class | 105 of 140 (75%) |
-| [ConstructIQ](https://huggingface.co/sidaarth005/ConstructIQ-Monitor) YOLO11s | 9.4 M | 21.7 | 46 of 103 (45%) | 61% | one machinery class | 98 of 140 (70%) |
-| [Elsayed](https://github.com/MohamedElsayed356/construction-site-object-detection-yolov8) YOLOv8n | 3.0 M | 8.2 | 50 of 103 (49%) | 53% | 3 of 126 (2%) | 46 of 140 (33%) |
-| [SiteSense](https://huggingface.co/Zaafan/sitesense-weights) YOLO26-L, 640 px | 26.2 M | 93.5 | no person class | | 99 of 126 (79%) | 121 of 140 (86%) |
-| SiteSense YOLO26-L, 800 px | 26.2 M | 146 | no person class | | 103 of 126 (82%) | 122 of 140 (87%) |
+| Detector | Parameters | GFLOPs | Weights file | Laptop CPU per frame | People found | People precision | Machines, right class | Machines, any class |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Fine-tuned YOLOE-26n v2** | 2.54 M | 6.1 | 5.5 MB | 52 ms | **91 of 103 (88%)** | 75% | 84 of 126 (67%) | 108 of 140 (77%) |
+| [Construction-Hazard-Detection](https://github.com/yihong1120/Construction-Hazard-Detection) YOLO26n | 2.51 M | 5.9 | 5.4 MB | 45 ms | 57 of 103 (55%) | 84% | one machinery class | 105 of 140 (75%) |
+| [ConstructIQ](https://huggingface.co/sidaarth005/ConstructIQ-Monitor) YOLO11s | 9.43 M | 21.7 | 19.2 MB | 116 ms | 46 of 103 (45%) | 61% | one machinery class | 98 of 140 (70%) |
+| [Elsayed](https://github.com/MohamedElsayed356/construction-site-object-detection-yolov8) YOLOv8n | 3.01 M | 8.2 | 6.2 MB | 46 ms | 50 of 103 (49%) | 53% | 3 of 126 (2%) | 46 of 140 (33%) |
+| [SiteSense](https://huggingface.co/Zaafan/sitesense-weights) YOLO26-L, 640 px | 26.19 M | 93.5 | 53.0 MB | 436 ms | no person class | | 99 of 126 (79%) | 121 of 140 (86%) |
+| SiteSense YOLO26-L, 800 px | 26.19 M | 146 | 53.0 MB | not timed | no person class | | 103 of 126 (82%) | 122 of 140 (87%) |
+
+Size and speed are measured as in "Size and speed" above, in the same run; GFLOPs and time are at 640 px.
 
 Fully visible objects:
 
@@ -224,7 +227,7 @@ Fully visible objects:
 | SiteSense YOLO26-L, 800 px | | 61 of 71 (86%) | 61 of 72 (85%) |
 
 - **People:** the fine-tuned YOLOE-26n finds the most people of the construction detectors; the others find 45% to 55%.
-- **Machine types:** only SiteSense finds more machines by their right class (79% to 82%). **SiteSense is a large model:** YOLO26-L, ten times the parameters and about 15 times the computation per frame at 640 px, too slow for the node's CPU budget. It has no person class, so it would need a second full-frame model for people (D2, D3), and no `backhoe_loader`, `grader` or `truck` class.
+- **Machine types:** only SiteSense finds more machines by their right class (79% to 82%). **SiteSense is a large model:** YOLO26-L, ten times the parameters, about 15 times the computation per frame and 436 ms per frame on the laptop at 640 px against 52 ms, too slow for the node's CPU budget. It has no person class, so it would need a second full-frame model for people (D2, D3), and no `backhoe_loader`, `grader` or `truck` class.
 - Construction-Hazard-Detection and ConstructIQ have one class for all machines (plus one for vehicles), so they cannot tell a danger zone's machine type. Elsayed's model has three machine classes (excavator, grader, truck) and finds 3 of the 126 machines by their right class.
 
 ## Still to add
