@@ -43,6 +43,18 @@ def test_stage_copies_a_folder_kaggle_unzipped(tmp_path):
     assert (dest / "IMG1.txt").exists()
 
 
+def test_a_single_zip_dataset_is_found_by_its_classes(tmp_path):
+    # Kaggle unzips a dataset's only zip into the dataset's folder, named after its title
+    write(tmp_path / "input/training-set/data.yaml", "names: [excavator, person]")
+    write(tmp_path / "input/training-set/train/images/a.jpg")
+    write(tmp_path / "input/cs-detection-clean/data.yaml", "names: [excavator]")
+    classes = ["excavator", "person"]
+    dest = stage("train_set_v1", tmp_path / "local/set", [tmp_path / "input"], classes)
+    assert (dest / "train/images/a.jpg").exists()
+    with pytest.raises(FileNotFoundError):
+        locate("train_set_v1", [tmp_path / "input"], ["person", "excavator"])
+
+
 def test_stage_replaces_old_contents(tmp_path):
     make_zip(tmp_path / "in/cs.zip", {"new.txt": ""})
     write(tmp_path / "local/cs/old.txt")
@@ -66,7 +78,7 @@ def test_find_file_matches_the_end_of_the_path(tmp_path):
 
 
 def test_restore_copies_an_earlier_run_once(tmp_path):
-    write(tmp_path / "input/v1/weights/teacher/run/weights/last.pt", "epoch 7")
+    write(tmp_path / "input/earlier/weights/teacher/run/weights/last.pt", "epoch 7")
     dest = tmp_path / "working/weights/teacher"
     assert restore("weights/teacher", [tmp_path / "input"], dest)
     assert (dest / "run/weights/last.pt").read_text() == "epoch 7"
