@@ -11,7 +11,6 @@ detectors against each other but is not the Pi's time (S1-6 measures that with N
 
     python training/benchmark_detectors.py --frames data/video_check_all/frames \
         --model yolo26n_v1=weights/detector/yolo26n_v1/weights/best.pt \
-        --model yolo26n_v2=weights/detector/yolo26n_v2/weights/best.pt \
         --model yolo26n_stock=weights/baselines/yolo26n.pt \
         --model yoloe26n_zeroshot=weights/baselines/yoloe-26n-seg.pt \
         --out data/results/benchmark/laptop_cpu.json
