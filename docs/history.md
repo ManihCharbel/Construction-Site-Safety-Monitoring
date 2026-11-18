@@ -83,7 +83,7 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
 - **The 130 tune frames labelled by hand.** Every person and machine on the 130 frames from the `tune` clips was boxed in Label Studio: 103 people and 140 machines. Every detector is now scored against those boxes (`training/RESULTS.md`).
   - S1-5 passed: the fine-tuned YOLO26n finds 85 of the 103 people, stock COCO YOLO26n 80.
 - **Fine-tuned YOLOE-26n** (13 to 14 November, `docs/decisions.md`, "Detector run yoloe26n").
-  - Why: YOLOE-26n zero-shot found 93% of the people but 18% of the machines by their right class; the fine-tuned YOLO26n found 83% and 71%. Running both on every frame would take 135 ms per frame on the laptop instead of 54, and 17.2 MB of weights instead of 5.5, with two full-frame models where the architecture runs one (D2, D3).
+  - Why: YOLOE-26n zero-shot found 93% of the people but 18% of the machines by their right class; the fine-tuned YOLO26n found 83% and 71%. Running both on every frame would take 108 ms per frame on the laptop instead of 46, and 17.2 MB of weights instead of 5.5, with two full-frame models where the architecture runs one (D2, D3).
   - What: YOLOE-26n fine-tuned on our classes with its backbone frozen, which keeps the YOLO26n network and cost. A first run at learning rate 0.001 found too few machines (recall 0.879 on the CS_Detection test split); the second, at 0.003, reached 0.895 and finds 91 of the 103 people on the tune frames.
   - Compared with the public construction detectors on the same frames: it finds the most people; only SiteSense, a large YOLO26-L model with no person class, finds more machines by their type.
 
