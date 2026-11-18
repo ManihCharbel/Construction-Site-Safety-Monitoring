@@ -1,20 +1,31 @@
 # Detector results: charts
 
-Charts of the detector scores on the two hand-labelled test sets. Each detector keeps the same colour in every chart: fine-tuned YOLO26n blue, stock COCO YOLO26n orange, YOLOE-26n zero-shot green. A run at 1280 px is hatched. The numbers behind them, the YOLO26m teacher, the fine-tuned YOLOE-26n and the scores on the 130 hand-labelled tune frames are in `training/RESULTS.md`.
+Charts of the detector scores. Each detector keeps the same colour in every chart: fine-tuned YOLO26n blue, fine-tuned YOLOE-26n pink, YOLOE-26n zero-shot green, stock COCO YOLO26n orange. A run at a larger input size is hatched. The numbers behind them are in `training/RESULTS.md`.
 
-## Test sets (S1-3, S1-10)
+## CS_Detection test split (S1-3, S1-10)
+
+1,584 hand-labelled machine boxes.
 
 | Chart | What it shows |
 | --- | --- |
-| `overview.png` | Precision, recall and mAP@0.5 on the CS_Detection test split (machines) and Peru Construction (reported only) |
-| `cs_recall_per_class.png` | Recall per machine class on the CS_Detection test split |
-| `recall_by_size.png` | Recall by box size: machines on CS_Detection, people on Peru |
-| `mistakes.png` | The fine-tuned YOLO26n's most common mistakes on the CS_Detection test split |
+| `overview.png` | Precision, recall and mAP@0.5 |
+| `cs_recall_per_class.png` | Recall per machine class |
+
+## The 130 tune frames (S1-5, S1-10)
+
+130 frames from the `tune` clips with every person and machine boxed by hand: 103 people and 140 machines (126 of known type); 52 people and 72 machines are fully visible. Each chart has one panel for all objects and one for the fully visible ones, with people, machines by their right class and machines of any class.
+
+| Chart | What it shows |
+| --- | --- |
+| `tune_frames_recall.png` | Share of the objects each detector finds: fine-tuned YOLO26n, fine-tuned YOLOE-26n, YOLOE-26n zero-shot, stock YOLO26n |
+| `tune_frames_precision.png` | Share of each detector's boxes that are right |
+| `tune_frames_public_recall.png` | The fine-tuned YOLOE-26n against public construction detectors: Construction-Hazard-Detection YOLO26n, ConstructIQ YOLO11s, Elsayed YOLOv8n and SiteSense YOLO26-L (a large model, with no person class) |
+| `tune_frames_public_precision.png` | The same detectors, precision |
 
 ## Drawing them again
 
-The inputs are not in git (`data/`, `weights/`); they are in the shared Drive folder.
+The inputs are not in git (`data/`, `weights/`); they are in the shared Drive folder. `video_truth/review/plot_tune_frames.py` draws all six in `training/plot_results.py`'s style, from a folder holding the `evaluate_detector.py` results on the CS_Detection test split of the four detectors (`yolo26n_v1`, `yoloe26n_v2`, `yoloe26n_zeroshot`, `yolo26n_stock`, `*_cs_test_640.json`) and the tune-frame scores of `video_truth/review/score_truth.py`:
 
 ```bash
-python training/plot_results.py --results data/results/detector --out docs/results
+python data/video_truth/review/plot_tune_frames.py . <results folder> docs/results
 ```
