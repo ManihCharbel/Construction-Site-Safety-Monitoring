@@ -21,7 +21,7 @@ Every rate is within the 10% limit (`pseudo_label.spot_check_max_rate`), so the 
 - the 2,385 train images with a person are listed twice;
 - training starts at lr 0.001, ten times lower than Ultralytics' automatic choice (`training/configs/yolo26n_v1.yaml`).
 
-Every detector is scored by `evaluate_detector.py` with the same rules: operating confidence 0.25 (`detector.confidence`), IoU 0.5, 640 px input unless noted. The YOLO26m machine teacher (`yolo26m_cs_v1`, from `notebooks/train_teacher.ipynb`) has no person class and is listed for reference. Size buckets are box area at the detector input: small under 32 x 32 px, medium up to 96 x 96 px, large above. Charts of the test-set scores are in `docs/results/`.
+Every detector is scored by `evaluate_detector.py` with the same rules: operating confidence 0.25 (`detector.confidence`), IoU 0.5, 640 px input unless noted. The YOLO26m machine teacher (`yolo26m_cs_v1`, from `notebooks/train_teacher.ipynb`) has no person class and is listed for reference. Size buckets are box area at the detector input: small under 32 x 32 px, medium up to 96 x 96 px, large above. Charts of the CS_Detection scores and of the tune frames are in `docs/results/`.
 
 ### CS_Detection clean test split: machines
 
@@ -177,7 +177,7 @@ The steps:
 
 ### The 130 tune frames
 
-Scored as above.
+Scored as above. Charts: `docs/results/tune_frames_recall.png` and `tune_frames_precision.png`.
 
 All objects:
 
@@ -201,7 +201,7 @@ Fully visible objects:
 
 ## Fine-tuned YOLOE-26n against public construction detectors
 
-The same 130 frames and scoring, against the public construction detectors with downloadable weights. Each model's classes are mapped to ours where they match; a model with a single machine class is scored by any machine class only.
+The same 130 frames and scoring, against the public construction detectors with downloadable weights. Each model's classes are mapped to ours where they match; a model with a single machine class is scored by any machine class only. Charts: `docs/results/tune_frames_public_recall.png` and `tune_frames_public_precision.png`.
 
 | Detector | Parameters | GFLOPs | People found | People precision | Machines, right class | Machines, any class |
 | --- | --- | --- | --- | --- | --- | --- |
