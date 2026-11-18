@@ -29,17 +29,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-# file-name prefix -> label and colour (reference palette, slots 1 to 5); dict order is the
-# drawing order, so the two fine-tuned runs sit side by side
+# file-name prefix -> label and colour (reference palette); dict order is the drawing order
 DETECTORS = {
-    "yolo26n_v1": ("Fine-tuned YOLO26n v1", "#2a78d6"),
-    "yolo26n_v2": ("Fine-tuned YOLO26n v2", "#e87ba4"),
+    "yolo26n_v1": ("Fine-tuned YOLO26n", "#2a78d6"),
     "yolo26n_stock": ("Stock YOLO26n", "#eb6834"),
     "yoloe26n_zeroshot": ("YOLOE-26n zero-shot", "#1baf7a"),
     "yolo26m_cs_v1": ("YOLO26m teacher", "#eda100"),
 }
-SPARE = ["#008300", "#6250d6", "#e34948"]  # slots 6 to 8, for other runs
-FINE_TUNED = ["yolo26n_v2", "yolo26n_v1"]  # newest first: the run the single-model charts show
+SPARE = ["#e87ba4", "#008300", "#6250d6", "#e34948"]  # unused palette slots, for other runs
+FINE_TUNED = ["yolo26n_v1"]  # newest first: the run the single-model charts show
 TUNED = FINE_TUNED[0]
 SURFACE, INK, INK_2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 SIZES = ("small", "medium", "large")

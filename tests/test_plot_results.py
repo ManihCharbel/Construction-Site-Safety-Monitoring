@@ -76,10 +76,11 @@ def test_single_model_charts_show_the_newest_fine_tuned_run():
     from training.plot_results import newest_tuned
 
     runs = [
+        {"detector": "yolo26n_stock", "test": "cs_test", "size": 640},
+        {"detector": "yolo26n_v1", "test": "cs_test", "size": 1280},
         {"detector": "yolo26n_v1", "test": "cs_test", "size": 640},
-        {"detector": "yolo26n_v2", "test": "cs_test", "size": 1280},
-        {"detector": "yolo26n_v2", "test": "cs_test", "size": 640},
     ]
     assert newest_tuned(runs) == runs[2]
-    assert newest_tuned(runs[:1]) == runs[0]
+    assert newest_tuned(runs[:2]) == runs[1]
+    assert newest_tuned(runs[:1]) is None
     assert newest_tuned(runs, "peru") is None
