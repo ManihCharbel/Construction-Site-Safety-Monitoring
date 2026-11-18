@@ -1,0 +1,41 @@
+# The node detector from YOLOE-26n instead of COCO YOLO26n: same training set (train_set_v1),
+# same settings as yolo26n_v1.yaml, but starting from YOLOE's weights, to keep its person
+# recall (93% of the people on the 130 tune frames, zero-shot) while it learns our machines.
+#
+# With the prompts folded into a detection-only head, YOLOE-26n is the YOLO26n network
+# (2.54 M parameters, 6.06 GFLOPs at 640), so the node's cost does not change.
+#
+# The backbone (layers 0-10 of yoloe-26n.yaml) is frozen, so the features YOLOE learned
+# people from stay as they are; the neck and head learn our classes.
+
+trainer: yoloe               # train_detector.py: YOLOE model class and YOLOEPETrainer
+# Built once by training/yoloe_start.py and kept in the shared folder; the notebook passes its
+# path with --weights.
+model: yoloe26n_det_start.pt
+start:                       # read by training/yoloe_start.py
+  model: yoloe-26n.yaml      # detection head only; the published weights' mask head is not needed
+  weights: yoloe-26n-seg.pt
+  prompts: training/configs/eval/cs_detection.yaml  # the zero-shot baseline's prompts
+train:
+  epochs: 120
+  patience: 25
+  imgsz: 640                 # the node runs at 640 (configs/default.yaml detector.input_size)
+  batch: 32
+  workers: 4
+  seed: 0
+  cos_lr: true
+  optimizer: MuSGD           # as yolo26n_v1.yaml, so only the starting weights change
+  lr0: 0.001
+  momentum: 0.9
+  warmup_bias_lr: 0.0
+  freeze: 11                 # the backbone, layers 0-10
+  # Same augmentation as yolo26n_v1.yaml: no rotation or vertical flip for fixed cameras.
+  degrees: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  mosaic: 1.0
+  close_mosaic: 10
+  hsv_h: 0.015
+  hsv_s: 0.7
+  hsv_v: 0.4
+  scale: 0.7

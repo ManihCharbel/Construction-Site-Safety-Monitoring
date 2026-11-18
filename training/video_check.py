@@ -11,6 +11,11 @@ The CS_Detection test split gives the machine numbers but labels no people, so t
 the S1-5 person check: with `--only person` only person boxes are drawn, and the fine-tuned
 model must miss no more people than stock YOLO26n.
 
+With `--model NAME=WEIGHTS` (repeatable) the sets are drawn for exactly those detectors instead
+of the three above, and `--frames` reuses frames already taken, so a new detector is reviewed on
+the same frames as the earlier ones. A NAME the script knows (`yolo26n_stock`,
+`yoloe26n_zeroshot`) keeps its class mapping; any other is a model trained on our classes.
+
 Runs on a laptop (needs `ultralytics`; CPU is enough):
 
     python training/video_check.py --tuned best.pt --only person --out data/video_check
@@ -65,6 +70,19 @@ def frame_numbers(total: int, fps: float, every: float, cap: int) -> list[int]:
 def keep_only(model_names: list[str | None], only: list[str]) -> list[str | None]:
     """Drop every class not in `only` (all are kept when it is empty)."""
     return [n if not only or n in only else None for n in model_names]
+
+
+def parse_models(specs: list[str]) -> dict[str, str]:
+    """`NAME=WEIGHTS` pairs from --model, in the order given."""
+    models: dict[str, str] = {}
+    for spec in specs:
+        name, sep, weights = spec.partition("=")
+        if not sep or not name or not weights:
+            raise SystemExit(f"--model {spec!r}: expected NAME=WEIGHTS")
+        if name in models:
+            raise SystemExit(f"--model {name} given twice")
+        models[name] = weights
+    return models
 
 
 def blind(detectors: list[str], seed: int | None) -> dict[str, str]:
@@ -136,36 +154,11 @@ def write_set(
     return boxes
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Draw three detectors on the tune clips")
-    parser.add_argument("--tuned", required=True, help="fine-tuned YOLO26n weights (.pt)")
-    parser.add_argument("--stock", default="yolo26n.pt", help="stock COCO YOLO26n weights")
-    parser.add_argument("--zero-shot", default="yoloe-26n-seg.pt", help="YOLOE-26n weights")
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--index", type=Path, default=INDEX)
-    parser.add_argument(
-        "--footage", type=Path, default=ROOT, help="local folder laid out like the Drive folder"
-    )
-    parser.add_argument("--every", type=float, default=2.0, help="seconds between frames")
-    parser.add_argument("--max-per-clip", type=int, default=40)
-    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "default.yaml")
-    parser.add_argument("--only", nargs="+", default=[], help="draw only these classes")
-    parser.add_argument("--seed", type=int, help="letter order; random when left out")
-    args = parser.parse_args(argv)
-
-    key_file = args.out / "key.json"
-    if key_file.exists():
-        raise SystemExit(f"{key_file} exists; its sheets would no longer match the letters")
+def extract_all(args: argparse.Namespace) -> list[Path]:
     with args.index.open(encoding="utf-8") as f:
         clips = tune_clips(list(csv.DictReader(f)))
     if not clips:
         raise SystemExit(f"no tune clips in {args.index}")
-    cfg = load_config(args.config)["detector"]
-    ours = yaml.safe_load(CLASSES.read_text(encoding="utf-8"))["names"]
-    unknown = set(args.only) - set(ours)
-    if unknown:
-        raise SystemExit(f"--only: unknown classes {sorted(unknown)}; ours are {ours}")
-
     frames_dir = args.out / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
     frames = []
@@ -179,8 +172,52 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"{clip['id']}: {len(got)} frames")
         frames += got
+    return frames
 
-    weights = {
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Draw detectors on the tune clips")
+    parser.add_argument("--tuned", help="fine-tuned YOLO26n weights (.pt)")
+    parser.add_argument("--stock", default="yolo26n.pt", help="stock COCO YOLO26n weights")
+    parser.add_argument("--zero-shot", default="yoloe-26n-seg.pt", help="YOLOE-26n weights")
+    parser.add_argument(
+        "--model",
+        action="append",
+        default=[],
+        help="NAME=WEIGHTS, repeatable; draws these detectors instead of the three above",
+    )
+    parser.add_argument("--frames", type=Path, help="reuse the frames in this folder")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--index", type=Path, default=INDEX)
+    parser.add_argument(
+        "--footage", type=Path, default=ROOT, help="local folder laid out like the Drive folder"
+    )
+    parser.add_argument("--every", type=float, default=2.0, help="seconds between frames")
+    parser.add_argument("--max-per-clip", type=int, default=40)
+    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "default.yaml")
+    parser.add_argument("--only", nargs="+", default=[], help="draw only these classes")
+    parser.add_argument("--seed", type=int, help="letter order; random when left out")
+    args = parser.parse_args(argv)
+    if not args.model and not args.tuned:
+        raise SystemExit("give --tuned, or the detectors to draw with --model")
+
+    key_file = args.out / "key.json"
+    if key_file.exists():
+        raise SystemExit(f"{key_file} exists; its sheets would no longer match the letters")
+    cfg = load_config(args.config)["detector"]
+    ours = yaml.safe_load(CLASSES.read_text(encoding="utf-8"))["names"]
+    unknown = set(args.only) - set(ours)
+    if unknown:
+        raise SystemExit(f"--only: unknown classes {sorted(unknown)}; ours are {ours}")
+
+    if args.frames:
+        frames = sorted(args.frames.glob("*.jpg"))
+        if not frames:
+            raise SystemExit(f"no .jpg frames in {args.frames}")
+    else:
+        frames = extract_all(args)
+
+    weights = parse_models(args.model) or {
         "yolo26n_tuned": args.tuned,
         "yolo26n_stock": args.stock,
         "yoloe26n_zeroshot": args.zero_shot,
@@ -195,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
             model, model_names, ours, frames, cfg["confidence"], cfg["input_size"], dest
         )
         print(f"set {letter}: {boxes} boxes on {len(frames)} frames")
-    record = key | {"weights": weights, "only": args.only}
+    record = key | {"weights": weights, "only": args.only, "frames": len(frames)}
     key_file.write_text(json.dumps(record, indent=2), encoding="utf-8")
     print(f"\nkey in {key_file}; open it only after every sheet is filled in")
     for letter in key:
