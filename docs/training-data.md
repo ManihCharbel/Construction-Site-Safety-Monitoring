@@ -42,7 +42,7 @@ Downloading the export again without augmentation does not help, because the upl
 
 - **Rule 5 broken.** `AGENTS.md` says: train on original images only. A camera on a pole never produces a photo tilted by 30 degrees or turned upside down.
 - **The same scene counts 9 times.** That over-weights some photos and wastes training time.
-- **It contradicts our own training settings.** `training/configs/yolo26n.yaml` turns rotation and vertical flips off because our cameras are fixed and upright. Training on tilted and turned copies would put them straight back in.
+- **It contradicts our own training settings.** `training/configs/yolo26n_v1.yaml` turns rotation and vertical flips off because our cameras are fixed and upright. Training on tilted and turned copies would put them straight back in.
 
 Construction-PPE has the same problem on a smaller scale. About a quarter of its photos (260) are tilted copies with black corners, and none has an untilted copy left.
 
@@ -87,7 +87,7 @@ An object without a box counts as background in training. Each dataset is missin
 
 ### 4.1 People (S1-1)
 
-A large COCO model (`yolo26x.pt`) looked at every photo of CS_Detection and Construction-PPE (`training/pseudo_label.py`):
+A large COCO model (`yolo26x.pt`) looked at every photo of CS_Detection and Construction-PPE (`training/pseudo_label.py`), reading each at 1280 px, twice the detector's input, so crouching, half-hidden and far workers get labels too:
 
 - a person box is added at confidence 0.5 or more; boxes between 0.25 and 0.5 are only listed for review, never added;
 - a box mostly inside a machine (70% or more) is dropped, because it is the operator in the cab. Labelled as a person, they would put a "worker" inside every machine's danger zone;
@@ -95,8 +95,8 @@ A large COCO model (`yolo26x.pt`) looked at every photo of CS_Detection and Cons
 
 | Dataset | People added | Operators dropped | Already labelled |
 |---|---|---|---|
-| CS_Detection (10,327 photos) | 1,991 in 1,120 photos | 2,625 | none (no person class) |
-| Construction-PPE (1,026 photos) | 626 in 276 photos | 0 | 1,549 |
+| CS_Detection (10,327 photos) | 2,146 in 1,139 photos | 2,725 | none (no person class) |
+| Construction-PPE (1,026 photos) | 1,206 in 622 photos | 0 | 1,057 |
 
 ### 4.2 Machines
 
@@ -105,8 +105,8 @@ A larger detector, YOLO26m (the "teacher"), was trained on the clean CS_Detectio
 | Dataset | Machines added | Photos |
 |---|---|---|
 | CS_Detection | 526 (mostly trucks in the background) | 471 |
-| Construction_workers | 1,132 | 784 |
-| Construction-PPE | 111 | 109 |
+| Construction_workers | 1,165 | 808 |
+| Construction-PPE | 100 | 98 |
 
 The original hand labels are never changed. The new boxes are written to a separate label tree.
 
@@ -122,6 +122,7 @@ The original hand labels are never changed. The new boxes are written to a separ
 - **Photos with no box at all:**
   - Construction_workers' 61 such photos are left out, in case they hide unlabelled workers;
   - Construction-PPE's are kept as photos with nothing to find; the spot check could pick them like any other photo.
+- **Photos with a person are listed twice in train.** Only 2,385 of the 9,004 train photos (26%) show a person, so each of them is listed once more (`oversample`); with the copies, about 42% of what training sees shows a person. Validation is never repeated.
 
 ### 5.1 The result: `train_set_v1`
 
@@ -132,25 +133,29 @@ The original hand labels are never changed. The new boxes are written to a separ
 | Construction-PPE | 830 | 196 |
 | **Total** | **9,004** | **2,709** |
 
+With the 2,385 photos listed twice, training sees 11,389 train images.
+
 | Boxes | Train | Validation |
 |---|---|---|
-| person | 6,218 | 2,280 |
-| dump_truck | 2,700 | 860 |
-| excavator | 2,369 | 789 |
-| wheel_loader | 1,290 | 351 |
+| person | 6,836 | 2,405 |
+| dump_truck | 2,700 | 859 |
+| excavator | 2,396 | 795 |
+| wheel_loader | 1,290 | 352 |
 | backhoe_loader | 977 | 255 |
 | grader | 914 | 264 |
-| compactor | 881 | 249 |
-| dozer | 821 | 231 |
-| mobile_crane | 814 | 244 |
-| cement_truck | 595 | 220 |
-| truck | 589 | 193 |
+| compactor | 881 | 246 |
+| dozer | 821 | 232 |
+| mobile_crane | 814 | 245 |
+| truck | 592 | 194 |
+| cement_truck | 583 | 218 |
 | tower_crane | 363 | 133 |
-| **All machines** | **12,313** | **3,789** |
+| **All machines** | **12,331** | **3,793** |
+
+Box counts are of distinct photos, before the train copies.
 
 ## 6. Checking the result (S1-2)
 
-200 random training images, spread evenly over the three sources, were checked by eye with every box drawn (`training/spot_check.py`). The limit was 10% for each rate:
+200 random training images, spread evenly over the three sources, were checked by eye with every box drawn (`training/spot_check.py`). They were checked on the first labelling pass, when the person labeller read photos at 640 px; the 1280 px person labels have not been spot-checked yet. The limit was 10% for each rate:
 
 | Source | Objects with no box | Wrong boxes |
 |---|---|---|

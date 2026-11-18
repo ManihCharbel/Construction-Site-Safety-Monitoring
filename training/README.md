@@ -23,7 +23,7 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
   ```
 
   Output: `<dir>/clean` (YOLO layout with `data.yaml`), `<dir>/removed/<reason>`, `<dir>/manifest.csv` (one row per photo: kept or removed, why, which copy was used) and `<dir>/summary.json` (counts and the checks re-run on the output).
-- `pseudo_label.py` (S1-1): adds COCO YOLO person boxes, read at `pseudo_label.input_size` (1280 px from `train_set_v2`; v1 used 640). With `--person-class` it fills in the people a dataset forgot to box without repeating the ones it has (Construction-PPE).
+- `pseudo_label.py` (S1-1): adds COCO YOLO person boxes, read at `pseudo_label.input_size` (1280 px). With `--person-class` it fills in the people a dataset forgot to box without repeating the ones it has (Construction-PPE).
 - `prepare_construction_ppe.py`: cleans Construction-PPE for detector training (rule 5): removes tilted copies (none has an untilted copy left), near-duplicates and photos matching a test set, and crops letterbox bars off and moves the boxes to match. Thresholds are shared with `clean_cs_detection.py` under `dataset_cleaning`; hand decisions go in `cleaning/construction_ppe_overrides.csv`.
 
   ```
@@ -46,10 +46,11 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
   python training/spot_check.py sample --set train_set_v1.zip --out data/spot_check
   python training/spot_check.py score --sheet data/spot_check/spot_check.csv
   ```
-- `video_check.py` (S1-5, S1-10): takes one frame every 2 s (at most 40 per clip) from each `tune` clip in `eval/footage_index.csv`, never a `heldout` one, and runs the fine-tuned YOLO26n, stock COCO YOLO26n and zero-shot YOLOE-26n on the same frames at the node's input size and confidence. Each detector's boxes become a set that `spot_check.py` reads, named A, B or C in a shuffled order so the reviewer does not know which is which; `key.json` names them and is opened only after every sheet is filled in. With `--only person` it draws only person boxes: this is the S1-5 person check (the fine-tuned model must miss no more people than stock), since the CS_Detection test split labels no people. Without it, all classes are drawn, for the machine side of S1-10. Runs on a laptop (needs `ultralytics`):
+- `video_check.py` (S1-5, S1-10): takes one frame every 2 s (at most 40 per clip) from each `tune` clip in `eval/footage_index.csv`, never a `heldout` one, and runs the fine-tuned YOLO26n, stock COCO YOLO26n and zero-shot YOLOE-26n on the same frames at the node's input size and confidence. Each detector's boxes become a set that `spot_check.py` reads, named A, B or C in a shuffled order so the reviewer does not know which is which; `key.json` names them and is opened only after every sheet is filled in. With `--only person` it draws only person boxes: this is the S1-5 person check (the fine-tuned model must miss no more people than stock), since the CS_Detection test split labels no people. Without it, all classes are drawn, for the machine side of S1-10. With `--model NAME=WEIGHTS` (repeatable) it draws exactly those detectors, and `--frames` reuses frames already taken, so a new detector is scored on the same 130 frames as the others. Runs on a laptop (needs `ultralytics`):
 
   ```
   python training/video_check.py --tuned best.pt --only person --out data/video_check
+  python training/video_check.py --model yoloe26n_v2=best.pt --frames <frames> --out data/video_check_yoloe
   python training/spot_check.py sample --set data/video_check/sets/A --out data/video_check/review/A
   python training/spot_check.py score --sheet data/video_check/review/A/spot_check.csv
   ```
@@ -67,12 +68,17 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
 - `benchmark_detectors.py` (S1-5, S1-10): parameters per frame, GFLOPs, weights file size and CPU time per frame of each detector, written to one `.json`. A zero-shot YOLOE model has its text prompts fused into its head first. The time is the laptop's, for ranking the detectors; the Pi's is measured in S1-6:
 
   ```
-  python training/benchmark_detectors.py --frames data/video_check_all/frames --model yolo26n_v2=<best.pt> --model yolo26n_stock=yolo26n.pt --model yoloe26n_zeroshot=yoloe-26n-seg.pt --out data/results/benchmark/laptop_cpu.json
+  python training/benchmark_detectors.py --frames data/video_check_all/frames --model yolo26n_v1=<best.pt> --model yolo26n_stock=yolo26n.pt --model yoloe26n_zeroshot=yoloe-26n-seg.pt --out data/results/benchmark/laptop_cpu.json
   ```
-- `plot_video_check.py` (S1-5, S1-10): once a `video_check.py` run's sheets are filled in, draws `people.png` and `machines.png`, each comparing the fine-tuned models with the two baselines: miss and invent rate over every reviewed frame. With `--benchmark`, also `size_and_speed.png`: each detector's cost per frame next to the share of people it missed. Same colours as `plot_results.py`:
+- `plot_video_check.py` (S1-5, S1-10): once a `video_check.py` run's sheets are filled in, draws `people.png` and `machines.png`, each comparing the fine-tuned model with the two baselines: miss and invent rate over every reviewed frame. With `--benchmark`, also `size_and_speed.png`: each detector's cost per frame next to the share of people it missed. Same colours as `plot_results.py`:
 
   ```
   python training/plot_video_check.py --check data/video_check_v2 --benchmark data/results/benchmark/laptop_cpu.json --out docs/results
+  ```
+- `yoloe_start.py`: the starting weights for fine-tuning YOLOE-26n on our classes: our 12 class names, embedded with YOLOE's text encoder (the zero-shot baseline's prompts), folded into its head. Runs once on a laptop; the result goes in the shared folder as `weights/detector/yoloe26n_det_start.pt`:
+
+  ```
+  python training/yoloe_start.py --config training/configs/yoloe26n_v1.yaml --out yoloe26n_det_start.pt
   ```
 - `export.py`, `parity_check.py` (S1-6)
 
@@ -83,5 +89,7 @@ On Colab the notebooks read the zips from the shared Drive folder (set `SHARED` 
 1. `notebooks/train_teacher.ipynb`: trains the YOLO26m machine teacher on the clean CS_Detection, then scores it and the YOLOE zero-shot baseline on the clean CS_Detection test split and on Peru Construction (reported only).
 2. `notebooks/pseudo_label.ipynb`: adds person boxes to CS_Detection and the missing ones to Construction-PPE (COCO YOLO), machine boxes from the teacher to all three datasets, then builds the training set.
 3. `notebooks/finetune_detector.ipynb`: fine-tunes YOLO26n on that set (S1-5). It then scores the fine-tuned model, stock COCO YOLO26n and YOLOE-26n zero-shot by the same rules on the CS_Detection test split and on Peru (reported only). The S1-5 person check runs afterwards on a laptop with `video_check.py --only person`.
+
+4. `notebooks/finetune_yoloe.ipynb`: fine-tunes YOLOE-26n on the same set with the same settings, from `yoloe26n_det_start.pt`, with its backbone frozen (`training/configs/yoloe26n_v1.yaml` and `yoloe26n_v2.yaml`), and scores it by the same rules. Why, and the results, are in `training/RESULTS.md`.
 
 `notebooks/pseudo_label_and_finetune.ipynb` runs 2 and 3 in one go (about 4 to 5 hours on a T4), once the teacher's scores have been checked. It skips the training set if its zip already exists and resumes the fine-tune, so a stopped run can be started again.

@@ -13,6 +13,7 @@ from training.video_check import (  # noqa: E402
     extract,
     frame_numbers,
     keep_only,
+    parse_models,
     tune_clips,
 )
 
@@ -68,3 +69,15 @@ def test_extract_names_frames_by_clip_and_frame(tmp_path):
 def test_only_keeps_the_named_classes():
     assert keep_only(["person", "truck", None], ["person"]) == ["person", None, None]
     assert keep_only(["person", "truck"], []) == ["person", "truck"]
+
+
+def test_models_are_read_as_name_weights_pairs_in_order():
+    models = parse_models(["yolo26n_v1=a/best.pt", "yoloe26n_v2=C:/w/b.pt"])
+    assert models == {"yolo26n_v1": "a/best.pt", "yoloe26n_v2": "C:/w/b.pt"}
+    assert list(models) == ["yolo26n_v1", "yoloe26n_v2"]
+
+
+@pytest.mark.parametrize("specs", [["best.pt"], ["=best.pt"], ["run="], ["run=a.pt", "run=b.pt"]])
+def test_a_malformed_or_repeated_model_stops_the_run(specs):
+    with pytest.raises(SystemExit):
+        parse_models(specs)
