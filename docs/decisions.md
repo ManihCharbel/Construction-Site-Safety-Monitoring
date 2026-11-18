@@ -74,15 +74,16 @@ Choices the doc leaves open. They are defaults so work can start, not D-numbers.
 - Date: 2026-10-31.
 - Agreed by: pending.
 
-### Detector run yoloe26n: zero-shot's people and the fine-tuned machines in one model (proposed)
+### Detector run yoloe26n: zero-shot's people and the fine-tuned machines in one model (chosen)
 - Decision: fine-tune YOLOE-26n on `train_set_v1` with the fine-tuned YOLO26n's settings, starting from YOLOE-26n's weights instead of COCO YOLO26n and freezing the backbone (layers 0 to 10; `training/notebooks/finetune_yoloe.ipynb`). YOLOE's class head scores boxes against embeddings of class names, so our 12 names are embedded once with its text encoder, using the zero-shot baseline's prompts, and folded into its head (`training/yoloe_start.py`); training then moves those weights like any other. The training set, its labels and the augmentation are unchanged.
 - Why: on the 130 tune frames YOLOE-26n zero-shot found 93% of the people against the fine-tuned YOLO26n's 83%, but only 18% of the machines by their right class against 71%. Running both on every frame would combine their strengths but more than double the node's detector cost: 108 ms per frame on the laptop instead of 46, 5.63 M parameters instead of 2.54, 17.2 MB of weights instead of 5.5, and two full-frame models where the architecture runs one (D2, D3). Fine-tuned, YOLOE-26n is the YOLO26n network (2.54 M parameters, 6.1 GFLOPs at 640), so the node's cost does not change. Its pretraining learned people from far more images than COCO; the frozen backbone keeps the features it learned people from while the neck and head learn our machines. The licence stays AGPL-3.0 (O1 still open).
 - Steps: `yoloe26n_v1` at lr 0.001 (`training/configs/yoloe26n_v1.yaml`) kept YOLOE's people but found fewer machines than the fine-tuned YOLO26n (recall 0.879 against 0.913 on the CS_Detection test split); with the backbone frozen only the neck and head learn our machines. `yoloe26n_v2` (2026-11-14) raises the rate to 0.003 and changes nothing else (`training/configs/yoloe26n_v2.yaml`), so they can move further.
 - Result (`training/RESULTS.md`): `yoloe26n_v2` has precision 0.836 and recall 0.895 on the CS_Detection test split (fine-tuned YOLO26n 0.825 and 0.913). On the 130 tune frames it finds 91 of the 103 people (fine-tuned YOLO26n 85) and 48 of the 52 fully visible ones (42), with 31 wrong person boxes (18), and 84 of the 126 machines by their right class (89).
 - How it is judged: against the fine-tuned YOLO26n and YOLOE-26n zero-shot, on the CS_Detection test split (machines) and the 130 hand-labelled tune frames (people and machines). The held-out site is not used.
+- Chosen (2026-11-18): `yoloe26n_v2` is the node detector. It is exported to NCNN and ONNX in S1-6 and quantized in S1-9 like any detector.
 - Instead of: running YOLOE-26n zero-shot next to the fine-tuned YOLO26n (two full-frame models); YOLOE-26n as a second person labeller for a new training set; training every layer; starting the class weights at random.
 - Date: 2026-11-13.
-- Agreed by: pending.
+- Agreed by: A, B, C (2026-11-18).
 
 ### O8 PPE model
 - Decision: pending. Chosen in S1-8 from accuracy (S2-1) and Pi speed.
