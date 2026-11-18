@@ -30,6 +30,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "confidence",
             "classes",
             "nms_iou",
+            "nms_agnostic",
             "max_detections",
             "threads",
         }
@@ -145,7 +146,7 @@ def _check_keys(cfg: dict[str, Any], path: str | Path) -> None:
 
 def _check_ranges(cfg: dict[str, Any]) -> None:
     detector = cfg["detector"]
-    missing = {"nms_iou", "max_detections", "threads"} - detector.keys()
+    missing = {"nms_iou", "nms_agnostic", "max_detections", "threads"} - detector.keys()
     if missing:
         raise ConfigError(
             f"missing detector runtime settings {sorted(missing)}; update the local config"
@@ -163,6 +164,8 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
     for key in ("confidence", "nms_iou"):
         if key in detector and (not finite(detector[key]) or not 0 <= detector[key] <= 1):
             raise ConfigError(f"detector.{key} must be in [0, 1]")
+    if not isinstance(detector["nms_agnostic"], bool):
+        raise ConfigError("detector.nms_agnostic must be true or false")
     for key in ("input_size", "max_detections", "threads"):
         if key in detector and (
             not isinstance(detector[key], int)

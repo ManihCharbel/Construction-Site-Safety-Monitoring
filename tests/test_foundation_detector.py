@@ -15,19 +15,24 @@ def test_letterbox_keeps_aspect_and_rgb():
     assert image[:, 200, 20].tolist() == [1, 0, 0]
 
 
-def test_raw_nms_is_class_aware():
+@pytest.mark.parametrize("agnostic,classes", [(False, [1, 0]), (True, [1])])
+def test_raw_nms_across_classes_follows_config(agnostic, classes):
     raw = np.array(
         [[20, 20, 10, 10, 0.9, 0.1], [20, 20, 10, 10, 0.8, 0.1], [20, 20, 10, 10, 0.1, 0.95]],
         np.float32,
     ).T
-    rows = decode(raw, ["person", "truck"], "raw", 0.25, 0.7, 300)
-    assert rows.shape == (2, 6)
-    assert rows[:, 5].tolist() == [1, 0]
+    rows = decode(raw, ["person", "truck"], "raw", 0.25, 0.7, 300, agnostic)
+    assert rows[:, 5].tolist() == classes
+
+
+def test_agnostic_nms_keeps_separate_objects():
+    raw = np.array([[20, 20, 10, 10, 0.9, 0.1], [80, 80, 10, 10, 0.1, 0.8]], np.float32).T
+    assert len(decode(raw, ["person", "truck"], "raw", 0.25, 0.7, 300, True)) == 2
 
 
 def test_end2end_does_not_apply_a_second_nms():
     rows = np.array([[[0, 0, 10, 10, 0.9, 0], [0, 0, 10, 10, 0.8, 0]]])
-    assert len(decode(rows, ["person"], "end2end", 0.25, 0.7, 300)) == 2
+    assert len(decode(rows, ["person"], "end2end", 0.25, 0.7, 300, True)) == 2
 
 
 @pytest.mark.parametrize(
@@ -35,7 +40,7 @@ def test_end2end_does_not_apply_a_second_nms():
 )
 def test_invalid_output_fails_loudly(rows):
     with pytest.raises(ValueError):
-        decode(rows, ["person"], "end2end", 0.25, 0.7, 300)
+        decode(rows, ["person"], "end2end", 0.25, 0.7, 300, True)
 
 
 def test_manifest_preserves_training_order_with_real_onnx_session(tmp_path):
@@ -73,6 +78,7 @@ def test_manifest_preserves_training_order_with_real_onnx_session(tmp_path):
         "classes": ["person"],
         "nms_iou": 0.7,
         "max_detections": 300,
+        "nms_agnostic": True,
         "threads": 4,
     }
     detector = ExportedDetector(path, config)
