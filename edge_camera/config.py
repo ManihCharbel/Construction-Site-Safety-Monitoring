@@ -39,6 +39,8 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "head_region_fraction",
             "torso_region",
             "min_box_confidence",
+            "weak_box_confidence",
+            "missing_vest_means_not_wearing",
             "fallback_full_frame_hz",
         }
     ),
@@ -135,6 +137,17 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
         raise ConfigError("quality_gate.max_occlusion_fraction must be in [0, 1]")
     if gate["max_crops_per_frame"] < 1:
         raise ConfigError("quality_gate.max_crops_per_frame must be at least 1")
+    ppe = cfg["ppe"]
+    for key in ("crop_padding", "head_region_fraction", "min_box_confidence"):
+        if not 0.0 <= ppe[key] <= 1.0:
+            raise ConfigError(f"ppe.{key} must be in [0, 1]")
+    if not 0.0 <= ppe["weak_box_confidence"] <= ppe["min_box_confidence"]:
+        raise ConfigError("ppe.weak_box_confidence must be in [0, ppe.min_box_confidence]")
+    low, high = ppe["torso_region"]
+    if not 0.0 <= low < high <= 1.0:
+        raise ConfigError("ppe.torso_region must be [low, high] with 0 <= low < high <= 1")
+    if not isinstance(ppe["missing_vest_means_not_wearing"], bool):
+        raise ConfigError("ppe.missing_vest_means_not_wearing must be true or false")
     vote = cfg["vote"]
     if vote["required_flags"] > vote["window_checks"]:
         raise ConfigError("vote.required_flags cannot exceed vote.window_checks")
