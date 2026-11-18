@@ -137,6 +137,8 @@ The fine-tuned YOLO26n, the fine-tuned YOLOE-26n and stock YOLO26n have the same
 
 ## Fine-tuned YOLOE-26n: people and machines in one model (2026-11-13 to 2026-11-14)
 
+**`yoloe26n_v2` is the node detector** (`docs/decisions.md`, "Detector run yoloe26n").
+
 ### Why
 
 On the 130 tune frames each detector was strong where the other was weak:
