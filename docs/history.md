@@ -51,17 +51,20 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
   - The licence rule in `AGENTS.md` (training data CC BY 4.0 only) was removed, because Construction-PPE is AGPL-3.0.
   - Peru stayed the main detector test, since it comes from fixed site cameras.
 
-## 30 October: training, first results and what they changed
+## 30 to 31 October: training, first results and what they changed
 
 - **Kaggle instead of Colab** (`04d9cac`, `9bedef8`). Colab's free GPU quota ran out. The notebooks now run on Kaggle too, and one notebook pseudo-labels and fine-tunes in a single run that fits Kaggle's 12-hour limit.
 - **Teacher trained and scored.** YOLO26m on CS_Detection: mAP@0.5 0.938 and recall 0.928 on the CS_Detection test split. On Peru it reached a machine recall of only 0.252, mostly from tower cranes.
 - **Peru's `truck_crane` boxes ignored** (`27e76a2`). Drawn samples showed most of them are concrete pump booms or crane parts, not mobile cranes, so they are no longer scored as mobile cranes.
 - **Polygon labels fixed** (`ac5f2e6`). Construction_workers is a segmentation export, and 485 training files mixed its polygons with box labels. The training library reads such a file as all polygons, which corrupts the boxes. Polygons are now written as boxes.
-- **S1-2 spot check passed.** 200 random training images, checked by eye with every box drawn (`training/spot_check.py`):
+- **S1-2 spot check passed.** 200 random training images from the first labelling pass (people labelled at 640 px), checked by eye with every box drawn (`training/spot_check.py`):
   - 2.3% of the objects had no box, and 2.2% of the boxes were wrong;
   - both are under the 10% limit, so the pseudo-label thresholds stay;
   - details are in `training/RESULTS.md`.
-- **Fine-tuned YOLO26n scored.** On the CS_Detection test split it matches the teacher within about 1 point: mAP@0.5 0.929, recall 0.919. The zero-shot YOLOE-26n reached 0.084, and stock YOLO26n has no machine classes. Tables are in `training/RESULTS.md`.
+- **Fine-tuned YOLO26n trained for person recall** (`yolo26n_v1`, `docs/decisions.md`).
+  - What: people labelled at 1280 px instead of 640, photos with a person listed twice, and a learning rate ten times lower than Ultralytics' automatic choice.
+  - Why: crouching, half-hidden and far workers are the hardest to find, and a labeller at 640 px can leave them unlabelled, which teaches the detector they are background.
+  - Result: on the CS_Detection test split it comes within about 2 points of the teacher: mAP@0.5 0.916, recall 0.913. The zero-shot YOLOE-26n reached 0.084, and stock YOLO26n has no machine classes. Tables are in `training/RESULTS.md`.
 - **Peru reported, not used to decide** (`docs/decisions.md`). Every detector, the teacher included, scored near zero on Peru.
   - Why: its cameras sit on top of tall buildings. At 640 px most workers are about 12 px tall, too small for any detector and below the 80 px our system needs before it judges a worker's PPE at all. Its trucks are seen almost from straight above. We checked the labels, and they are correct.
   - Decision: Peru's numbers stay in the report, so the reader can see this case and why it is out of scope, but no pass or fail rule uses them.
@@ -75,9 +78,17 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
 - **Evidence made public** (`docs/data-cleaning/README.md`). Every kept and removed photo of both cleaned datasets is listed by name, with example sheets per removal reason, so anyone can check the cleaning against the published datasets.
 - **Charts for the report** (`training/plot_results.py`). The charts compare all detectors on both test sets. They will be drawn once the run's result files are downloaded from Kaggle.
 
+## November: the tune frames labelled by hand, and one model for people and machines
+
+- **The 130 tune frames labelled by hand.** Every person and machine on the 130 frames from the `tune` clips was boxed in Label Studio: 103 people and 140 machines. Every detector is now scored against those boxes (`training/RESULTS.md`).
+  - S1-5 passed: the fine-tuned YOLO26n finds 85 of the 103 people, stock COCO YOLO26n 80.
+- **Fine-tuned YOLOE-26n** (13 to 14 November, `docs/decisions.md`, "Detector run yoloe26n").
+  - Why: YOLOE-26n zero-shot found 93% of the people but 18% of the machines by their right class; the fine-tuned YOLO26n found 83% and 71%. Running both on every frame would take 135 ms per frame on the laptop instead of 54, and 17.2 MB of weights instead of 5.5, with two full-frame models where the architecture runs one (D2, D3).
+  - What: YOLOE-26n fine-tuned on our classes with its backbone frozen, which keeps the YOLO26n network and cost. A first run at learning rate 0.001 found too few machines (recall 0.879 on the CS_Detection test split); the second, at 0.003, reached 0.895 and finds 91 of the 103 people on the tune frames.
+  - Compared with the public construction detectors on the same frames: it finds the most people; only SiteSense, a large YOLO26-L model with no person class, finds more machines by their type.
+
 ## Still open
 
 - S1-4: whether `truck` and `cement_truck` stay as classes. The training set keeps them, but `configs/default.yaml` lists only the 10 classes the node acts on.
-- S1-5: the person check on the video frames, then S1-5b if the fine-tuned model misses more people than stock.
 - Construction-PPE: 46 kept photos may be turned sideways. They need a look on the review page.
 - D25 and the Peru decision: proposed, and still need the whole team's agreement.

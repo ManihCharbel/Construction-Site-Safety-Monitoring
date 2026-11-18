@@ -2,7 +2,7 @@
 
 Reads one video_check.py run once its sheets are filled in (spot_check.py's people and
 machine columns) and its key.json, which says which set is which detector. A key may name
-each set's detector directly (yolo26n_v1, yolo26n_v2, ...) or as video_check.py writes it,
+each set's detector directly (yolo26n_v1, yolo26n_stock, ...) or as video_check.py writes it,
 `yolo26n_tuned`, whose run is then read from the weights path. Draws:
 
 - people.png: miss and invent rate for people over every reviewed frame
@@ -50,7 +50,7 @@ NOTES = {
 
 def run_name(detector: str, weights: dict) -> str:
     """plot_results.py's name for a key's detector, so each keeps its colour everywhere. The
-    fine-tuned set is named after the run folder its weights came from (.../yolo26n_v2/...)."""
+    fine-tuned set is named after the run folder its weights came from (.../yolo26n_v1/...)."""
     if detector != TUNED_SET:
         return detector
     parts = Path(str(weights.get(TUNED_SET, ""))).parts

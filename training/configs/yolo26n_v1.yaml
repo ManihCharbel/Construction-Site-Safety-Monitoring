@@ -1,0 +1,28 @@
+# The node detector (S1-5): YOLO26n fine-tuned from COCO weights on train_set_v1 (the merged
+# training set, training/configs/training_set.yaml), tuned for recall (D4). Exported to NCNN
+# for the Pi (S1-6). Ultralytics' automatic optimizer would train every layer with MuSGD at
+# 0.01; this run names MuSGD and starts ten times lower, so the weights stay closer to COCO,
+# which learned people from far more images than our training set has.
+model: yolo26n.pt
+train:
+  epochs: 120
+  patience: 25
+  imgsz: 640                 # the node runs at 640 (configs/default.yaml detector.input_size)
+  batch: 32
+  workers: 4
+  seed: 0
+  cos_lr: true
+  optimizer: MuSGD           # named here so lr0 is used, not ignored
+  lr0: 0.001                 # automatic choice: 0.01
+  momentum: 0.9              # the automatic value for MuSGD
+  warmup_bias_lr: 0.0        # the automatic value
+  # Same augmentation as the teacher: no rotation or vertical flip for fixed cameras.
+  degrees: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  mosaic: 1.0
+  close_mosaic: 10
+  hsv_h: 0.015
+  hsv_s: 0.7
+  hsv_v: 0.4
+  scale: 0.7                 # wider zoom range than the default 0.5: site cameras see small, far machines
