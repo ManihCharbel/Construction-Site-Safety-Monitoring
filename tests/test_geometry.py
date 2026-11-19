@@ -83,7 +83,10 @@ def test_tower_crane_has_no_configured_danger_radius():
 
 def test_replay_runs_on_original_frames_with_shared_detection_log(tmp_path):
     import json
+    from pathlib import Path
 
+    from edge_camera.config import load_config
+    from edge_camera.run import run_video
     from scripts.replay_geometry import replay
 
     video = tmp_path / "fixture.avi"
@@ -95,7 +98,6 @@ def test_replay_runs_on_original_frames_with_shared_detection_log(tmp_path):
             frame[25:45, 55:66] = 160
         writer.write(frame)
     writer.release()
-    log = tmp_path / "detections.jsonl"
     rows = [
         {
             "frame_index": step,
@@ -111,14 +113,28 @@ def test_replay_runs_on_original_frames_with_shared_detection_log(tmp_path):
         }
         for step in range(3)
     ]
-    log.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    class FixtureDetector:
+        def detect(self, frame, index):
+            return [
+                detected(item["label"], item["box"], index) for item in rows[index]["detections"]
+            ]
+
     out = tmp_path / "geometry.jsonl"
-    cfg = {
-        "geometry": {**SETTINGS, "activity_window_seconds": 3, "activity_min_change": 0.02},
-        "node": {"target_fps": 5},
-    }
-    replay(video, log, CameraGeometry.from_config(camera_config()), cfg, out)
+    cfg = load_config(Path(__file__).parents[1] / "configs/default.yaml")
+    cfg["geometry"].update(SETTINGS)
+    cfg["node"]["target_fps"] = 5
+    camera = CameraGeometry.from_config(camera_config())
+    run = tmp_path / "run"
+    summary = run_video(video, run, "fixture", cfg, FixtureDetector(), camera_geometry=camera)
+    assert summary["event_id"] is None
+    log = run / "detections.jsonl"
+    replay(video, log, camera, cfg, out)
     results = [json.loads(line) for line in out.read_text().splitlines()]
+    for line, replayed in zip(log.read_text().splitlines(), results, strict=True):
+        online = json.loads(line)
+        del online["detections"]
+        assert online == replayed
     assert [[fact["kind"] for fact in row["zone_facts"]] for row in results] == [
         ["restricted"],
         ["restricted", "machine_danger"],
