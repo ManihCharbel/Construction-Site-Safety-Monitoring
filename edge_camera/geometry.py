@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 import yaml
 
+from edge_camera.activity import MachineActivity
 from edge_camera.schema import Detection, ZoneFact, ZoneKind
 
 Point = tuple[float, float]
@@ -209,3 +210,50 @@ class CameraGeometry:
                             )
                         )
         return facts
+
+
+@dataclass(frozen=True)
+class GeometryFrame:
+    active_machines: list[Detection]
+    zone_facts: list[ZoneFact]
+
+    def to_record(self, *, image_space: bool) -> dict:
+        """Represent a frame in a diagnostic log without creating alert events."""
+        return {
+            "coordinate_space": "image" if image_space else "ground_m",
+            "active_machines": [
+                {"label": machine.label, "box": machine.box.as_list()}
+                for machine in self.active_machines
+            ],
+            "zone_facts": [
+                {
+                    "kind": fact.kind.value,
+                    "zone": fact.zone,
+                    "person_box": fact.detection.box.as_list(),
+                    "machine_box": fact.machine.box.as_list() if fact.machine else None,
+                    "distance_m": fact.distance_m,
+                }
+                for fact in self.zone_facts
+            ],
+        }
+
+
+class GeometryMonitor:
+    """Evaluate the same fixed camera across consecutive detector frames."""
+
+    def __init__(self, camera: CameraGeometry, cfg: dict) -> None:
+        self.camera = camera
+        self.settings = cfg["geometry"]
+        self.activity = MachineActivity(
+            self.settings["activity_window_seconds"],
+            self.settings["activity_min_change"],
+            cfg["node"]["target_fps"],
+        )
+
+    def evaluate(
+        self, frame: np.ndarray, seconds: float, detections: list[Detection]
+    ) -> GeometryFrame:
+        if frame.shape[:2][::-1] != self.camera.image_size:
+            raise ValueError("video dimensions differ from camera geometry")
+        active = self.activity.update(frame, seconds, detections)
+        return GeometryFrame(active, self.camera.evaluate(detections, active, self.settings))

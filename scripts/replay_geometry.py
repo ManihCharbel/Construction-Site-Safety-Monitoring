@@ -6,19 +6,13 @@ from pathlib import Path
 
 import cv2
 
-from edge_camera.activity import MachineActivity
 from edge_camera.config import load_config
-from edge_camera.geometry import CameraGeometry
+from edge_camera.geometry import CameraGeometry, GeometryMonitor
 from edge_camera.schema import Box, Detection
 
 
 def replay(video: Path, log: Path, camera: CameraGeometry, cfg: dict, output: Path) -> None:
-    settings = cfg["geometry"]
-    activity = MachineActivity(
-        settings["activity_window_seconds"],
-        settings["activity_min_change"],
-        cfg["node"]["target_fps"],
-    )
+    monitor = GeometryMonitor(camera, cfg)
     capture = cv2.VideoCapture(str(video))
     try:
         if not capture.isOpened():
@@ -38,37 +32,17 @@ def replay(video: Path, log: Path, camera: CameraGeometry, cfg: dict, output: Pa
                 if not ok:
                     raise ValueError(f"cannot read source frame {wanted}")
                 index = wanted
-                if frame.shape[:2][::-1] != camera.image_size:
-                    raise ValueError("video dimensions differ from camera geometry")
                 detections = [
                     Detection(index, item["label"], Box.from_list(item["box"]), item["confidence"])
                     for item in row["detections"]
                 ]
-                active = activity.update(frame, row["seconds"], detections)
-                facts = camera.evaluate(detections, active, settings)
-                out.write(
-                    json.dumps(
-                        {
-                            "frame_index": index,
-                            "seconds": row["seconds"],
-                            "coordinate_space": "image" if camera.image_space else "ground_m",
-                            "active_machines": [
-                                {"label": d.label, "box": d.box.as_list()} for d in active
-                            ],
-                            "zone_facts": [
-                                {
-                                    "kind": f.kind.value,
-                                    "zone": f.zone,
-                                    "person_box": f.detection.box.as_list(),
-                                    "machine_box": f.machine.box.as_list() if f.machine else None,
-                                    "distance_m": f.distance_m,
-                                }
-                                for f in facts
-                            ],
-                        }
-                    )
-                    + "\n"
-                )
+                result = monitor.evaluate(frame, row["seconds"], detections)
+                record = {
+                    "frame_index": index,
+                    "seconds": row["seconds"],
+                    **result.to_record(image_space=camera.image_space),
+                }
+                out.write(json.dumps(record) + "\n")
             if index < 0:
                 raise ValueError("detection log is empty")
     finally:

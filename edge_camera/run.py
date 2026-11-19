@@ -21,6 +21,7 @@ import cv2
 from edge_camera.config import load_config
 from edge_camera.detector import Detector, ExportedDetector
 from edge_camera.evidence import ffmpeg_binary, write_clip, write_photos
+from edge_camera.geometry import CameraGeometry, GeometryMonitor
 from edge_camera.schema import Event, EventType, Evidence, Severity
 
 if TYPE_CHECKING:
@@ -40,6 +41,7 @@ def run_video(
     demo_at: float = 3.0,
     start: datetime | None = None,
     queue: UploadQueue | None = None,
+    camera_geometry: CameraGeometry | None = None,
 ) -> dict:
     if not math.isfinite(demo_at) or demo_at < 0:
         raise ValueError("demo time must be non-negative")
@@ -49,6 +51,7 @@ def run_video(
     start = start or datetime.now(UTC)
     if start.tzinfo is None:
         raise ValueError("start time needs a timezone")
+    monitor = GeometryMonitor(camera_geometry, cfg) if camera_geometry else None
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise OSError(f"cannot open video: {video}")
@@ -89,23 +92,18 @@ def run_video(
                 next_time += 1 / fps
                 detections = detector.detect(frame, current_index)
                 processed += 1
-                stream.write(
-                    json.dumps(
-                        {
-                            "frame_index": current_index,
-                            "seconds": seconds,
-                            "detections": [
-                                {
-                                    "label": d.label,
-                                    "box": d.box.as_list(),
-                                    "confidence": d.confidence,
-                                }
-                                for d in detections
-                            ],
-                        }
-                    )
-                    + "\n"
-                )
+                record = {
+                    "frame_index": current_index,
+                    "seconds": seconds,
+                    "detections": [
+                        {"label": d.label, "box": d.box.as_list(), "confidence": d.confidence}
+                        for d in detections
+                    ],
+                }
+                if monitor is not None:
+                    result = monitor.evaluate(frame, seconds, detections)
+                    record.update(result.to_record(image_space=monitor.camera.image_space))
+                stream.write(json.dumps(record) + "\n")
                 if demo_event:
                     ring.append(frame)
                 if selected is None and demo_event and seconds >= demo_at:
@@ -179,12 +177,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--camera-id", default="cam1")
+    parser.add_argument("--camera-geometry", type=Path, help="Evaluate zones using camera YAML")
     parser.add_argument("--demo-event", action="store_true")
     parser.add_argument("--demo-at", type=float, default=3.0)
     parser.add_argument("--upload", action="store_true")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     cfg = load_config(args.config)
+    camera = (
+        CameraGeometry.load(
+            args.camera_geometry, image_space=cfg["geometry"]["use_image_space_zones"]
+        )
+        if args.camera_geometry
+        else None
+    )
     detector = ExportedDetector(args.model or cfg["detector"]["model"], cfg["detector"])
     queue = None
     if args.upload:
@@ -200,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
         demo_event=args.demo_event,
         demo_at=args.demo_at,
         queue=queue,
+        camera_geometry=camera,
     )
     print(json.dumps(result, indent=2))
     return 0
