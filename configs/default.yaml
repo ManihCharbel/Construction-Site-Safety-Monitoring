@@ -1,11 +1,12 @@
 # Starting values from the architecture doc (v2.3). Tune on the test videos (not the held-out ones); never hard-code these in Python.
 
 detector:
-  model: weights/detector/yolo26n_cs.param   # NCNN; set to an .onnx file to use ONNX Runtime
+  model: weights/detector/yoloe26n_v2_ncnn_model/model.ncnn.param   # NCNN; set to an .onnx file to use ONNX Runtime
   input_size: 640
   precision: fp32           # fp32 or int8; int8 chosen in S1-9 if recall holds
   confidence: 0.25          # low on purpose: recall over precision (D4)
   nms_iou: 0.7             # used only for raw one-to-many exports (e.g. NCNN)
+  nms_agnostic: true       # overlapping boxes of different classes keep only the best; Ultralytics predicts YOLOE this way, so its scores were measured this way
   max_detections: 300
   threads: 4               # CPU inference workers; benchmark on the target Pi
   classes:

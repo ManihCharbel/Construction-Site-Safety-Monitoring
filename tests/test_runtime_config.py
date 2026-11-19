@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
         ("rules", "clip_preset", ["veryfast"]),
         ("rules", "photos_per_event", 4),
         ("detector", "nms_iou", True),
+        ("detector", "nms_agnostic", "yes"),
         ("detector", "confidence", "invalid"),
         ("delivery", "retry_seconds", 0),
     ],
@@ -32,7 +33,9 @@ def test_invalid_runtime_values_fail_at_config_load(tmp_path, section, key, valu
         load_config(path)
 
 
-@pytest.mark.parametrize("section,key", [("detector", "threads"), ("rules", "clip_crf")])
+@pytest.mark.parametrize(
+    "section,key", [("detector", "threads"), ("detector", "nms_agnostic"), ("rules", "clip_crf")]
+)
 def test_old_local_configs_get_a_useful_error(tmp_path, section, key):
     cfg = yaml.safe_load((ROOT / "configs/default.yaml").read_text())
     del cfg[section][key]
