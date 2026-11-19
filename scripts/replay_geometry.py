@@ -59,7 +59,9 @@ def main() -> None:
     args = parser.parse_args()
     config = load_config(args.config)
     camera = CameraGeometry.load(
-        args.camera, image_space=config["geometry"]["use_image_space_zones"]
+        args.camera,
+        min_spread=config["geometry"]["calibration_min_spread"],
+        image_space=config["geometry"]["use_image_space_zones"],
     )
     replay(args.video, args.detections, camera, config, args.output)
 

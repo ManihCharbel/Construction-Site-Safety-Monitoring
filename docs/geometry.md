@@ -8,13 +8,19 @@ event rules decide whether to issue an alert.
    ground references. Use a local environment with Tk for the click tools.
    Create a directory for your local camera configs before saving.
 2. Use `python -m scripts.calibrate clip.mp4 data/cam1-calibration.yaml --frame 0`.
-   Click at least four points distributed across the ground plane. Record each
-   matching ground coordinate in metres relative to a common origin. More
-   points are useful when ground positions are independently known.
+   Click at least four points distributed across the ground plane, such as the
+   corners of a slab. No three of the four may lie on one line: points along a
+   lane marking or a kerb fit many different maps, so the tool refuses them
+   (`geometry.calibration_min_spread`). Record each matching ground coordinate
+   in metres relative to a common origin. More points are useful when ground
+   positions are independently known.
 3. Check distances against independent ground references, especially near the
    intended zones. For a repeatable check, pass `--references pairs.yaml` with
-   the following keys. RMSE on the fitted points checks the fit itself. A
-   four-point fit can reproduce the same clicks even if the distances were wrong.
+   the following keys. Four points always fit exactly, so their RMSE is 0 and
+   proves nothing; with four points the tool refuses to save until at least one
+   independent distance check is given. With five or more, it also leaves each
+   point out in turn and reports how far that point then lands from its
+   measured position.
 
    ```yaml
    reference_pixels: [[20, 20], [80, 20], [100, 100], [0, 100]]
@@ -59,13 +65,30 @@ event rules decide whether to issue an alert.
    call MachineActivity.update and CameraGeometry.evaluate on each processed
    frame with its original detections and monotonically increasing time.
 
-The ground point is the bottom centre of each box. Polygon boundaries count
-as occupied. A person inside a machine box at the configured fraction is
-treated as its operator. Each active machine with a configured radius is
-evaluated separately. The checker takes machine activity from recent grayscale
-pixel changes in the current box at fixed image coordinates. This needs a
-stationary camera. Shadows, camera motion and unrelated motion in a box can
-look like machine motion. No history is available on the first frame.
+The ground point is the bottom centre of each box. A machine box cut off at
+the bottom of the frame uses its lowest visible row, so the machine keeps its
+danger zone; a person cut off there has no visible feet and is not placed.
+Polygon boundaries count as occupied.
+
+A person is treated as a machine's operator, and skipped, when their box lies
+inside the box of a machine with a danger radius by the configured fraction
+and their feet are at least `geometry.operator_foot_band` of the machine's
+height above its lowest edge, that is, up in the cab. Someone standing on the
+ground in front of or beside a machine is still checked, and a tower crane
+(no radius) never hides the people beneath it. A worker standing farther from
+the camera than the machine, inside its box, can still be taken for an
+operator.
+
+Each active machine with a configured radius is evaluated separately. The
+checker takes machine activity from recent grayscale pixel changes in the
+current box at fixed image coordinates, over the last
+`geometry.activity_window_seconds` by time. Pixels covered by a person box in
+either frame are left out, so a worker walking past a parked machine does not
+make it active; when people cover more than
+`1 - geometry.activity_min_visible_fraction` of the box, that comparison is
+skipped. This needs a stationary camera. Shadows, camera motion and other
+motion in a box can still look like machine motion. No history is available
+on the first frame.
 
 Synthetic tests cover perspective mapping, invalid calibration, entry and
 exit, operators, static and moving machines, and recorded-video replay.

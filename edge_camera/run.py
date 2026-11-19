@@ -186,7 +186,9 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
     camera = (
         CameraGeometry.load(
-            args.camera_geometry, image_space=cfg["geometry"]["use_image_space_zones"]
+            args.camera_geometry,
+            min_spread=cfg["geometry"]["calibration_min_spread"],
+            image_space=cfg["geometry"]["use_image_space_zones"],
         )
         if args.camera_geometry
         else None

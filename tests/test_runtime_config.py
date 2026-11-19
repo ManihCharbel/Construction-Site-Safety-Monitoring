@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
         ("detector", "nms_agnostic", "yes"),
         ("detector", "confidence", "invalid"),
         ("delivery", "retry_seconds", 0),
+        ("geometry", "activity_min_visible_fraction", 0),
+        ("geometry", "operator_foot_band", 1),
+        ("geometry", "calibration_min_spread", 0.3),
     ],
 )
 def test_invalid_runtime_values_fail_at_config_load(tmp_path, section, key, value):
@@ -34,7 +37,14 @@ def test_invalid_runtime_values_fail_at_config_load(tmp_path, section, key, valu
 
 
 @pytest.mark.parametrize(
-    "section,key", [("detector", "threads"), ("detector", "nms_agnostic"), ("rules", "clip_crf")]
+    "section,key",
+    [
+        ("detector", "threads"),
+        ("detector", "nms_agnostic"),
+        ("rules", "clip_crf"),
+        ("geometry", "operator_foot_band"),
+        ("geometry", "calibration_min_spread"),
+    ],
 )
 def test_old_local_configs_get_a_useful_error(tmp_path, section, key):
     cfg = yaml.safe_load((ROOT / "configs/default.yaml").read_text())

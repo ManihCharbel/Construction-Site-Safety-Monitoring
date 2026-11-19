@@ -46,7 +46,10 @@ vote:                        # doc 2.4
 geometry:                    # doc 2.5
   activity_window_seconds: 3.0
   activity_min_change: 0.02  # mean absolute pixel change inside the machine box, 0..1
+  activity_min_visible_fraction: 0.3  # share of the machine box free of people in both frames needed to compare them; starting guess
   operator_inside_fraction: 0.7   # person box this far inside a machine box = operator, ignored
+  operator_foot_band: 0.2    # an operator's feet are at least this share of the machine box height above its lowest edge; starting guess
+  calibration_min_spread: 0.03    # smallest triangle of 4 references over their squared largest distance; in a simulation with 2 px click noise, a third of sets below 0.02 put points over 1 m off
   use_image_space_zones: false    # fallback under study; not a decision
   danger_radius_m:         # starting guesses, not from the doc; tune per site in S3-4
     excavator: 8.0
