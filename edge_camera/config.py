@@ -1,5 +1,6 @@
 """Load and validate the YAML config. All thresholds live there, not in code."""
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,18 @@ REQUIRED_SECTIONS = (
 # Every key the code may read. A misspelt key would otherwise be ignored silently and the
 # code would run on a default the team never chose, so unknown keys are rejected.
 ALLOWED_KEYS: dict[str, frozenset[str]] = {
-    "detector": frozenset({"model", "input_size", "precision", "confidence", "classes"}),
+    "detector": frozenset(
+        {
+            "model",
+            "input_size",
+            "precision",
+            "confidence",
+            "classes",
+            "nms_iou",
+            "max_detections",
+            "threads",
+        }
+    ),
     "quality_gate": frozenset(
         {
             "max_occlusion_fraction",
@@ -59,6 +71,8 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "clip_before_seconds",
             "clip_after_seconds",
             "photos_per_event",
+            "clip_crf",
+            "clip_preset",
             "severity",
         }
     ),
@@ -130,6 +144,56 @@ def _check_keys(cfg: dict[str, Any], path: str | Path) -> None:
 
 
 def _check_ranges(cfg: dict[str, Any]) -> None:
+    detector = cfg["detector"]
+    missing = {"nms_iou", "max_detections", "threads"} - detector.keys()
+    if missing:
+        raise ConfigError(
+            f"missing detector runtime settings {sorted(missing)}; update the local config"
+        )
+    rules = cfg["rules"]
+    missing = {"clip_crf", "clip_preset"} - rules.keys()
+    if missing:
+        raise ConfigError(f"missing clip settings {sorted(missing)}; update the local config")
+
+    def finite(value: Any) -> bool:
+        return (
+            isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+        )
+
+    for key in ("confidence", "nms_iou"):
+        if key in detector and (not finite(detector[key]) or not 0 <= detector[key] <= 1):
+            raise ConfigError(f"detector.{key} must be in [0, 1]")
+    for key in ("input_size", "max_detections", "threads"):
+        if key in detector and (
+            not isinstance(detector[key], int)
+            or isinstance(detector[key], bool)
+            or detector[key] < 1
+        ):
+            raise ConfigError(f"detector.{key} must be a positive integer")
+    if not finite(cfg["node"]["target_fps"]) or cfg["node"]["target_fps"] <= 0:
+        raise ConfigError("node.target_fps must be positive")
+    for key in ("clip_before_seconds", "clip_after_seconds"):
+        if not finite(rules[key]) or rules[key] < 0:
+            raise ConfigError(f"rules.{key} must be non-negative")
+    if not finite(rules["clip_crf"]) or not 0 <= rules["clip_crf"] <= 51:
+        raise ConfigError("rules.clip_crf must be in [0, 51]")
+    presets = {
+        "ultrafast",
+        "superfast",
+        "veryfast",
+        "faster",
+        "fast",
+        "medium",
+        "slow",
+        "slower",
+        "veryslow",
+    }
+    if not isinstance(rules["clip_preset"], str) or rules["clip_preset"] not in presets:
+        raise ConfigError("rules.clip_preset must be an x264 preset")
+    if rules["photos_per_event"] != 3:
+        raise ConfigError("rules.photos_per_event must be 3 to match the shared event schema")
+    if not finite(cfg["delivery"]["retry_seconds"]) or cfg["delivery"]["retry_seconds"] <= 0:
+        raise ConfigError("delivery.retry_seconds must be positive and finite")
     gate = cfg["quality_gate"]
     if not 0.0 <= gate["max_occlusion_fraction"] <= 1.0:
         raise ConfigError("quality_gate.max_occlusion_fraction must be in [0, 1]")
