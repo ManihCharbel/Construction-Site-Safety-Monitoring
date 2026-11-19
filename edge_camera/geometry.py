@@ -1,7 +1,7 @@
 """Ground-plane geometry for a fixed camera (architecture 2.5)."""
 
 from dataclasses import dataclass
-from math import isfinite
+from math import dist, isfinite
 from pathlib import Path
 
 import cv2
@@ -165,14 +165,47 @@ class CameraGeometry:
                 return None
         return pixel
 
-    def evaluate(self, detections: list[Detection]) -> list[ZoneFact]:
-        """Evaluate restricted areas; polygon boundaries count as inside."""
+    def evaluate(
+        self, detections: list[Detection], active: list[Detection], settings: dict
+    ) -> list[ZoneFact]:
+        """Evaluate one frame using the shared detection schema. Boundaries count as inside."""
+        fraction = settings["operator_inside_fraction"]
+        radii = settings["danger_radius_m"]
+        if not isfinite(fraction) or not 0 < fraction <= 1:
+            raise ValueError("operator_inside_fraction must be in (0, 1]")
+        if any(not isfinite(radius) or radius <= 0 for radius in radii.values()):
+            raise ValueError("machine danger radii must be positive and finite")
+        machines = [d for d in detections if not d.is_person]
+        if any(d.is_person or d not in machines for d in active):
+            raise ValueError("active machines must come from the current detections")
+        positions = [(d, self.position(d)) for d in active if d.label in radii]
         facts = []
         for person in (d for d in detections if d.is_person):
+            if any(
+                (overlap := person.box.intersection(machine.box)) is not None
+                and overlap.area / person.box.area >= fraction
+                for machine in machines
+            ):
+                continue
             position = self.position(person)
             if position is None:
                 continue
             for name, polygon in self.zones.items():
                 if cv2.pointPolygonTest(polygon, position, False) >= 0:
                     facts.append(ZoneFact(person, ZoneKind.RESTRICTED, name))
+            if self.calibration:
+                for machine, centre in positions:
+                    if centre is None:
+                        continue
+                    distance = dist(position, centre)
+                    if distance <= radii[machine.label]:
+                        facts.append(
+                            ZoneFact(
+                                person,
+                                ZoneKind.MACHINE_DANGER,
+                                machine.label,
+                                machine=machine,
+                                distance_m=distance,
+                            )
+                        )
         return facts
