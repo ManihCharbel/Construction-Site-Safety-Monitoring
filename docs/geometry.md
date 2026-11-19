@@ -73,3 +73,6 @@ Acceptance still requires the team's permitted tuning clips and ground
 references. Review distance errors on three clips, machine activity on five,
 and document the restricted-zone and active-machine scenarios in the plan.
 The optional health task depends on the event rules (S4-1).
+
+The first five tuning clips have been reviewed for activity, with findings
+and remaining field acceptance checks recorded in [evaluation results](../eval/RESULTS.md).
