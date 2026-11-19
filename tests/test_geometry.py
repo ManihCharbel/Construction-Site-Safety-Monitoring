@@ -21,6 +21,7 @@ def detected(label, box, frame=0):
 
 def test_oblique_mapping_checked_on_independent_point():
     cfg = camera_config()
+    cfg.pop("restricted_zones")
     cfg["reference_pixels"] = [[20, 20], [80, 20], [100, 100], [0, 100]]
     camera = CameraGeometry.from_config(cfg)
     assert camera.calibration.ground((50, 50)) == pytest.approx((5, 5))
