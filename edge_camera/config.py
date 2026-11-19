@@ -60,7 +60,10 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
         {
             "activity_window_seconds",
             "activity_min_change",
+            "activity_min_visible_fraction",
             "operator_inside_fraction",
+            "operator_foot_band",
+            "calibration_min_spread",
             "use_image_space_zones",
             "danger_radius_m",
         }
@@ -155,11 +158,28 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
     missing = {"clip_crf", "clip_preset"} - rules.keys()
     if missing:
         raise ConfigError(f"missing clip settings {sorted(missing)}; update the local config")
+    geometry = cfg["geometry"]
+    missing = {
+        "activity_min_visible_fraction",
+        "operator_foot_band",
+        "calibration_min_spread",
+    } - geometry.keys()
+    if missing:
+        raise ConfigError(f"missing geometry settings {sorted(missing)}; update the local config")
 
     def finite(value: Any) -> bool:
         return (
             isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
         )
+
+    for key, low, high in (
+        ("activity_min_visible_fraction", 0, 1),
+        ("calibration_min_spread", 0, 0.25),
+    ):
+        if not finite(geometry[key]) or not low < geometry[key] <= high:
+            raise ConfigError(f"geometry.{key} must be in ({low}, {high}]")
+    if not finite(geometry["operator_foot_band"]) or not 0 <= geometry["operator_foot_band"] < 1:
+        raise ConfigError("geometry.operator_foot_band must be in [0, 1)")
 
     for key in ("confidence", "nms_iou"):
         if key in detector and (not finite(detector[key]) or not 0 <= detector[key] <= 1):
