@@ -38,8 +38,16 @@ event rules decide whether to issue an alert.
    Add further polygons by using the last file as input and naming a new output.
    Image-space-only configs can be created with `--image-space`. The tool also
    accepts a `--vertices` YAML file for repeatable runs.
-5. Generate the ordinary `detections.jsonl` using the existing recorded-video
-   detector runner. Use the same original video for geometry replay.
+5. Run the detector with the camera geometry enabled. It writes the active
+   machines and zone facts alongside detections in `detections.jsonl`.
+
+   ```bash
+   python -m edge_camera.run --video clip.mp4 --output data/run \
+     --camera-geometry data/cam1.yaml
+   ```
+
+   To change the calibration or the zones without rerunning the detector, replay
+   the detections against the same original video.
 
    ```bash
    python -m scripts.replay_geometry --video clip.mp4 --detections data/run/detections.jsonl \
