@@ -1,0 +1,32 @@
+services:
+  hub:
+    build:
+      context: .
+      dockerfile: site_server/Dockerfile
+    ports:
+      - "${SITE_SAFETY_BIND_IP:-127.0.0.1}:8000:8000"
+    environment:
+      SITE_SAFETY_DATA: /data/hub
+      SITE_SAFETY_PUBLIC_URL: ${SITE_SAFETY_PUBLIC_URL:-http://127.0.0.1:8000}
+      NTFY_URL: http://ntfy:80
+      NTFY_TOPIC: site-alerts
+    volumes:
+      - hub-data:/data
+    restart: unless-stopped
+    depends_on:
+      - ntfy
+  ntfy:
+    image: binwiederhier/ntfy:v2.37.2
+    command: serve
+    ports:
+      - "${SITE_SAFETY_BIND_IP:-127.0.0.1}:8080:80"
+    environment:
+      NTFY_BASE_URL: ${NTFY_PUBLIC_URL:-http://127.0.0.1:8080}
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_ATTACHMENT_CACHE_DIR: /var/cache/ntfy/attachments
+    volumes:
+      - ntfy-data:/var/cache/ntfy
+    restart: unless-stopped
+volumes:
+  hub-data:
+  ntfy-data:
