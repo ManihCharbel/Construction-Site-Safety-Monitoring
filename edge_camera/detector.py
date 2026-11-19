@@ -45,8 +45,9 @@ def letterbox(frame: np.ndarray, size: int) -> tuple[np.ndarray, float, int, int
     )
 
 
-def suppress(rows: np.ndarray, threshold: float, limit: int) -> np.ndarray:
-    """Class-aware NMS for raw one-to-many exports only."""
+def suppress(rows: np.ndarray, threshold: float, limit: int, agnostic: bool) -> np.ndarray:
+    """NMS for raw one-to-many exports only. Agnostic NMS also suppresses across classes,
+    so one machine scored as two types keeps only its best box."""
     order = np.argsort(-rows[:, 4], kind="stable")
     keep = []
     while len(order) and len(keep) < limit:
@@ -57,7 +58,10 @@ def suppress(rows: np.ndarray, threshold: float, limit: int) -> np.ndarray:
         inter = np.maximum(hi - lo, 0).prod(axis=1)
         area = np.maximum(rows[:, 2:4] - rows[:, :2], 0).prod(axis=1)
         overlap = inter / np.maximum(area[i] + area[rest] - inter, 1e-12)
-        order = rest[(overlap <= threshold) | (rows[rest, 5] != rows[i, 5])]
+        keep_rest = overlap <= threshold
+        if not agnostic:
+            keep_rest |= rows[rest, 5] != rows[i, 5]
+        order = rest[keep_rest]
     return rows[keep]
 
 
@@ -68,6 +72,7 @@ def decode(
     confidence: float,
     nms_iou: float,
     max_detections: int,
+    nms_agnostic: bool,
 ) -> np.ndarray:
     output = np.asarray(output)
     if output.ndim == 3 and output.shape[0] == 1:
@@ -94,7 +99,7 @@ def decode(
                 cls[selected],
             )
         )
-        rows = suppress(rows, nms_iou, max_detections)
+        rows = suppress(rows, nms_iou, max_detections, nms_agnostic)
     else:
         raise ValueError(f"unsupported export layout: {layout}")
     if len(rows):
@@ -178,6 +183,7 @@ class ExportedDetector:
             self.config["confidence"],
             self.config["nms_iou"],
             self.config["max_detections"],
+            self.config["nms_agnostic"],
         )
         h, w = frame.shape[:2]
         detections = []
