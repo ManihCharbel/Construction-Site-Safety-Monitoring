@@ -1,0 +1,129 @@
+"""Ground-plane geometry for a fixed camera (architecture 2.5)."""
+
+from dataclasses import dataclass
+from math import isfinite
+from pathlib import Path
+
+import cv2
+import numpy as np
+import yaml
+
+from edge_camera.schema import Detection
+
+Point = tuple[float, float]
+
+
+def points(rows: object, name: str, minimum: int) -> np.ndarray:
+    if not isinstance(rows, list) or len(rows) < minimum:
+        raise ValueError(f"{name} needs at least {minimum} coordinate pairs")
+    if any(
+        not isinstance(row, list | tuple)
+        or len(row) != 2
+        or any(type(value) not in (int, float) for value in row)
+        for row in rows
+    ):
+        raise ValueError(f"{name} must contain numeric coordinate pairs")
+    result = np.asarray(rows, dtype=np.float64)
+    if not np.isfinite(result).all() or len(np.unique(result, axis=0)) != len(result):
+        raise ValueError(f"{name} must contain finite, distinct points")
+    return result
+
+
+def image_points(rows: object, name: str, minimum: int, size: tuple[int, int]) -> np.ndarray:
+    result = points(rows, name, minimum)
+    if np.any(result < 0) or np.any(result >= size):
+        raise ValueError(f"{name} falls outside the reference frame")
+    return result
+
+
+@dataclass(frozen=True)
+class Calibration:
+    matrix: np.ndarray
+    ground_rmse_m: float
+    image_rmse_px: float
+
+    @classmethod
+    def fit(cls, pixels: np.ndarray, ground: np.ndarray) -> "Calibration":
+        if len(pixels) != len(ground):
+            raise ValueError("image and ground reference counts must match")
+        for coordinates in (pixels, ground):
+            if np.linalg.matrix_rank(coordinates - coordinates.mean(axis=0)) != 2:
+                raise ValueError("reference points must span the ground plane")
+        matrix, _ = cv2.findHomography(pixels, ground, method=0)
+        if matrix is None or not np.isfinite(matrix).all() or np.linalg.matrix_rank(matrix) != 3:
+            raise ValueError("reference points do not determine an invertible homography")
+        denominators = np.column_stack((pixels, np.ones(len(pixels)))) @ matrix[2]
+        if np.any(denominators == 0) or np.any(np.sign(denominators) != np.sign(denominators[0])):
+            raise ValueError("calibration references cross the projective horizon")
+        matrix = matrix / denominators[0]
+        inverse = np.linalg.inv(matrix)
+        mapped = np.array([project(matrix, tuple(p)) for p in pixels])
+        restored = np.array([project(inverse, tuple(p), positive=False) for p in ground])
+
+        def rmse(actual: np.ndarray, expected: np.ndarray) -> float:
+            return float(np.sqrt(np.mean(np.sum((actual - expected) ** 2, axis=1))))
+
+        return cls(matrix, rmse(mapped, ground), rmse(restored, pixels))
+
+    def ground(self, pixel: Point) -> Point:
+        return project(self.matrix, pixel)
+
+
+def project(matrix: np.ndarray, point: Point, *, positive: bool = True) -> Point:
+    position = np.array((*point, 1.0))
+    x, y, scale = matrix @ position
+    tolerance = np.finfo(float).eps * np.dot(np.abs(matrix[2]), np.abs(position))
+    if abs(scale) <= tolerance or (positive and scale < 0):
+        raise ValueError("point is on or beyond the calibrated ground horizon")
+    result = float(x / scale), float(y / scale)
+    if not all(map(isfinite, result)):
+        raise ValueError("ground projection is not finite")
+    return result
+
+
+@dataclass(frozen=True)
+class CameraGeometry:
+    image_size: tuple[int, int]
+    calibration: Calibration | None
+    image_space: bool
+
+    @classmethod
+    def load(cls, path: Path, *, image_space: bool = False) -> "CameraGeometry":
+        return cls.from_config(yaml.safe_load(path.read_text(encoding="utf-8")), image_space)
+
+    @classmethod
+    def from_config(cls, cfg: dict, image_space: bool = False) -> "CameraGeometry":
+        if not isinstance(cfg, dict) or cfg.keys() - {
+            "image_size",
+            "reference_pixels",
+            "reference_ground_m",
+        }:
+            raise ValueError("invalid camera geometry keys")
+        size = cfg.get("image_size")
+        if (
+            not isinstance(size, list)
+            or len(size) != 2
+            or any(type(value) is not int or value <= 0 for value in size)
+        ):
+            raise ValueError("image_size must be [width, height] in positive pixels")
+        image_size = tuple(size)
+        calibration = None
+        if not image_space:
+            pixels = image_points(cfg.get("reference_pixels"), "reference_pixels", 4, image_size)
+            ground = points(cfg.get("reference_ground_m"), "reference_ground_m", 4)
+            calibration = Calibration.fit(pixels, ground)
+
+        return cls(image_size, calibration, image_space)
+
+    def position(self, detection: Detection) -> Point | None:
+        pixel = detection.box.foot_point
+        width, height = self.image_size
+        # A box clipped at the bottom lacks a visible ground contact point.
+        if not (0 <= pixel[0] < width and 0 <= pixel[1] < height):
+            return None
+        if self.calibration:
+            try:
+                return self.calibration.ground(pixel)
+            except ValueError:
+                return None
+        return pixel
