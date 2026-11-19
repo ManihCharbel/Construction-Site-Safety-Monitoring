@@ -9,6 +9,7 @@ import pytest
 
 from edge_camera.schema import (
     Box,
+    Confirmation,
     Crop,
     Detection,
     Event,
@@ -149,3 +150,24 @@ def test_event_built_in_code_serialises():
     assert data["type"] == "in_machine_danger_zone"
     assert data["first_seen"] == "2026-10-27T10:42:07.000+00:00"
     assert Event.from_dict(copy.deepcopy(data)) == event
+
+
+def test_box_area_intersection_and_iou():
+    a = Box(0, 0, 10, 10)
+    b = Box(5, 5, 15, 15)
+    assert a.area == 100
+    assert a.intersection(b) == Box(5, 5, 10, 10)
+    assert a.iou(b) == pytest.approx(25 / 175)
+    assert a.iou(a) == 1.0
+
+
+def test_boxes_that_only_touch_do_not_intersect():
+    a = Box(0, 0, 10, 10)
+    assert a.intersection(Box(10, 0, 20, 10)) is None
+    assert a.iou(Box(20, 20, 30, 30)) == 0.0
+
+
+def test_confirmation_times_must_be_in_order():
+    Confirmation(EventType.NO_HELMET, Box(0, 0, 10, 10), first_seen=1.0, confirmed_at=1.0)
+    with pytest.raises(SchemaError):
+        Confirmation(EventType.NO_HELMET, Box(0, 0, 10, 10), first_seen=2.0, confirmed_at=1.0)
