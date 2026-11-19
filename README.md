@@ -6,6 +6,15 @@ Each node runs one camera and the whole pipeline on its own CPU: a fine-tuned YO
 
 Status: Stage 0 (foundations). See `docs/PLAN.md`.
 
+The pre-PPE software foundation is described in `docs/foundation.md`: recorded-video
+detection, an explicit stand-in evidence demo, the local event hub and upload queue,
+Docker setup, detector export checks and the unchanged PPE integration boundary.
+Real-model export parity, Pi measurements and Android/offline delivery still need
+their acceptance checks; this is not a claim of a completed monitoring system.
+
+See `docs/next-tasks.md` for the added components, audit fixes and independent
+tasks available while the PPE module is developed.
+
 ## Documents
 
 - `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`: the architecture, source of truth.
@@ -28,6 +37,10 @@ docs/
 ```
 
 ## Quick start
+
+Install system FFmpeg with the `libx264` encoder before media tests or the evidence
+demo; `docs/foundation.md` covers setup and `FFMPEG_BINARY`. Detection-only mode
+does not need an encoder.
 
 ```bash
 python -m venv .venv

@@ -1,0 +1,15 @@
+.git
+data
+datasets
+weights
+footage
+evidence
+evidence-samples
+.venv
+**/__pycache__
+**/*.pt
+**/*.onnx
+**/*.param
+**/*.bin
+**/*.mp4
+**/*.jpg
