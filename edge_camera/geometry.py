@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import yaml
 
-from edge_camera.schema import Detection
+from edge_camera.schema import Detection, ZoneFact, ZoneKind
 
 Point = tuple[float, float]
 
@@ -81,10 +81,34 @@ def project(matrix: np.ndarray, point: Point, *, positive: bool = True) -> Point
     return result
 
 
+def validate_polygon(vertices: np.ndarray) -> None:
+    contour = vertices.astype(np.float32)
+    if cv2.contourArea(contour) == 0:
+        raise ValueError("polygon must enclose a nonzero area")
+    edges = list(zip(vertices, np.roll(vertices, -1, axis=0), strict=True))
+
+    def side(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
+        return float((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+
+    for i, (a, b) in enumerate(edges):
+        for j in range(i + 2, len(edges)):
+            if i == 0 and j == len(edges) - 1:
+                continue
+            c, d = edges[j]
+            if (
+                np.all(np.maximum(a, b) >= np.minimum(c, d))
+                and np.all(np.maximum(c, d) >= np.minimum(a, b))
+                and side(a, b, c) * side(a, b, d) <= 0
+                and side(c, d, a) * side(c, d, b) <= 0
+            ):
+                raise ValueError("polygon edges must not intersect")
+
+
 @dataclass(frozen=True)
 class CameraGeometry:
     image_size: tuple[int, int]
     calibration: Calibration | None
+    zones: dict[str, np.ndarray]
     image_space: bool
 
     @classmethod
@@ -97,6 +121,7 @@ class CameraGeometry:
             "image_size",
             "reference_pixels",
             "reference_ground_m",
+            "restricted_zones",
         }:
             raise ValueError("invalid camera geometry keys")
         size = cfg.get("image_size")
@@ -113,7 +138,19 @@ class CameraGeometry:
             ground = points(cfg.get("reference_ground_m"), "reference_ground_m", 4)
             calibration = Calibration.fit(pixels, ground)
 
-        return cls(image_size, calibration, image_space)
+        polygons = cfg.get("restricted_zones", {})
+        if not isinstance(polygons, dict):
+            raise ValueError("restricted_zones must map names to pixel polygons")
+        zones = {}
+        for name, rows in polygons.items():
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("restricted zone names must be nonempty")
+            vertices = image_points(rows, name, 3, image_size)
+            validate_polygon(vertices)
+            if calibration:
+                vertices = np.array([calibration.ground(tuple(p)) for p in vertices])
+            zones[name] = vertices.astype(np.float32)
+        return cls(image_size, calibration, zones, image_space)
 
     def position(self, detection: Detection) -> Point | None:
         pixel = detection.box.foot_point
@@ -127,3 +164,15 @@ class CameraGeometry:
             except ValueError:
                 return None
         return pixel
+
+    def evaluate(self, detections: list[Detection]) -> list[ZoneFact]:
+        """Evaluate restricted areas; polygon boundaries count as inside."""
+        facts = []
+        for person in (d for d in detections if d.is_person):
+            position = self.position(person)
+            if position is None:
+                continue
+            for name, polygon in self.zones.items():
+                if cv2.pointPolygonTest(polygon, position, False) >= 0:
+                    facts.append(ZoneFact(person, ZoneKind.RESTRICTED, name))
+        return facts

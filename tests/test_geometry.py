@@ -25,3 +25,21 @@ def test_oblique_mapping_checked_on_independent_point():
     camera = CameraGeometry.from_config(cfg)
     assert camera.calibration.ground((50, 50)) == pytest.approx((5, 5))
     assert camera.calibration.ground_rmse_m < 1e-6
+
+
+def test_polygon_boundary_and_exit_and_bottom_clipping():
+    camera = CameraGeometry.from_config(camera_config())
+    samples = [
+        detected("person", (7, 20, 13, 35)),
+        detected("person", (48, 20, 56, 35)),
+        detected("person", (20, 95, 30, 120)),
+    ]
+    facts = camera.evaluate(samples)
+    assert [(f.detection, f.zone) for f in facts] == [(samples[0], "work area")]
+
+
+def test_crossed_polygon_rejected():
+    cfg = camera_config()
+    cfg["restricted_zones"]["crossed"] = [[2, 2], [85, 60], [5, 90], [60, 2]]
+    with pytest.raises(ValueError, match="intersect"):
+        CameraGeometry.from_config(cfg)
