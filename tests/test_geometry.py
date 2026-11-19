@@ -1,7 +1,9 @@
+import cv2
+import numpy as np
 import pytest
 
 from edge_camera.geometry import CameraGeometry
-from edge_camera.schema import Box, Detection
+from edge_camera.schema import Box, Detection, ZoneKind
 
 SETTINGS = {"operator_inside_fraction": 0.7, "danger_radius_m": {"excavator": 3}}
 
@@ -27,6 +29,19 @@ def test_oblique_mapping_checked_on_independent_point():
     assert camera.calibration.ground_rmse_m < 1e-6
 
 
+def test_degenerate_calibration_requires_explicit_fallback():
+    cfg = camera_config()
+    cfg["reference_pixels"] = [[10, 0], [10, 20], [10, 30], [10, 80]]
+    with pytest.raises(ValueError, match="span"):
+        CameraGeometry.from_config(cfg)
+    fallback = CameraGeometry.from_config(cfg, image_space=True)
+    person = detected("person", (22, 25, 28, 45))
+    machine = detected("excavator", (55, 25, 65, 45))
+    facts = fallback.evaluate([person, machine], [machine], SETTINGS)
+    assert [fact.kind for fact in facts] == [ZoneKind.RESTRICTED]
+    assert facts[0].distance_m is None
+
+
 def test_polygon_boundary_and_exit_and_bottom_clipping():
     camera = CameraGeometry.from_config(camera_config())
     samples = [
@@ -34,7 +49,7 @@ def test_polygon_boundary_and_exit_and_bottom_clipping():
         detected("person", (48, 20, 56, 35)),
         detected("person", (20, 95, 30, 120)),
     ]
-    facts = camera.evaluate(samples)
+    facts = camera.evaluate(samples, [], SETTINGS)
     assert [(f.detection, f.zone) for f in facts] == [(samples[0], "work area")]
 
 
@@ -43,3 +58,69 @@ def test_crossed_polygon_rejected():
     cfg["restricted_zones"]["crossed"] = [[2, 2], [85, 60], [5, 90], [60, 2]]
     with pytest.raises(ValueError, match="intersect"):
         CameraGeometry.from_config(cfg)
+
+
+def test_moving_machine_warns_nearby_worker_but_not_operator_or_out_of_range():
+    camera = CameraGeometry.from_config(camera_config())
+    machine = detected("excavator", (55, 25, 65, 45))
+    operator = detected("person", (56, 27, 64, 44))
+    nearby = detected("person", (64, 27, 74, 45))
+    far = detected("person", (95, 26, 105, 45))
+    detections = [machine, operator, nearby, far]
+    assert not camera.evaluate(detections, [], SETTINGS)
+    (fact,) = camera.evaluate(detections, [machine], SETTINGS)
+    assert fact.kind == ZoneKind.MACHINE_DANGER
+    assert fact.detection == nearby and fact.machine == machine
+    assert fact.distance_m == pytest.approx(0.9)
+
+
+def test_tower_crane_has_no_configured_danger_radius():
+    camera = CameraGeometry.from_config(camera_config())
+    crane = detected("tower_crane", (60, 20, 70, 50))
+    person = detected("person", (70, 25, 80, 50))
+    assert camera.evaluate([crane, person], [crane], SETTINGS) == []
+
+
+def test_replay_runs_on_original_frames_with_shared_detection_log(tmp_path):
+    import json
+
+    from scripts.replay_geometry import replay
+
+    video = tmp_path / "fixture.avi"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 5, (120, 120))
+    assert writer.isOpened()
+    for step in range(3):
+        frame = np.zeros((120, 120, 3), dtype=np.uint8)
+        if step:
+            frame[25:45, 55:66] = 160
+        writer.write(frame)
+    writer.release()
+    log = tmp_path / "detections.jsonl"
+    rows = [
+        {
+            "frame_index": step,
+            "seconds": step / 5,
+            "detections": [
+                {"label": "excavator", "box": [55, 25, 65, 45], "confidence": 0.9},
+                {
+                    "label": "person",
+                    "box": [20 + step * 23, 24, 28 + step * 23, 45],
+                    "confidence": 0.9,
+                },
+            ],
+        }
+        for step in range(3)
+    ]
+    log.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    out = tmp_path / "geometry.jsonl"
+    cfg = {
+        "geometry": {**SETTINGS, "activity_window_seconds": 3, "activity_min_change": 0.02},
+        "node": {"target_fps": 5},
+    }
+    replay(video, log, CameraGeometry.from_config(camera_config()), cfg, out)
+    results = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [[fact["kind"] for fact in row["zone_facts"]] for row in results] == [
+        ["restricted"],
+        ["restricted", "machine_danger"],
+        ["machine_danger"],
+    ]
