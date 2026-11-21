@@ -88,6 +88,7 @@ Choices the doc leaves open. They are defaults so work can start, not D-numbers.
 ### O8 PPE model
 - Decision: pending. Chosen in S1-8 from accuracy (S2-1) and Pi speed.
 - Candidates: Vinayakmane47 PPE_detection_YOLO (MIT), keremberke yolov8n-hard-hat (no licence stated), SH17 weights (CC BY-NC-SA 4.0).
+- Laptop results (2026-11-18, `eval/RESULTS.md`, `docs/benchmarks.md`): SH17 YOLOv9t is the front-runner (F1 0.78 helmet, 0.76 vest on the Construction-PPE test split; 84 ms for 8 crops on the laptop). Vinayakmane47's model is a YOLOv8l, too slow for the Pi (1.4 s for 8 crops); keremberke detects helmets only.
 
 ### Hardware order (S0-5)
 - Parts: pending.

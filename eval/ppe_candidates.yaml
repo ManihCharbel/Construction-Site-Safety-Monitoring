@@ -1,0 +1,46 @@
+# PPE candidates for O8, scored by eval/ppe_candidates.py (S2-1) and timed by eval/benchmark_ppe.py (S0-8).
+# Weights are not in git: they are in the shared Drive folder under weights/ppe/ (rule 1).
+# `classes` maps each item the rule knows (edge_camera/ppe.py ITEMS) to the model's own class names.
+
+candidates:
+  vinayakmane47_v8l:
+    source: https://github.com/Vinayakmane47/PPE_detection_YOLO (ppe.pt, the file the author's code loads)
+    weights: weights/ppe/vinayakmane47/ppe_v8l.pt   # resaved for the current Ultralytics; YOLOv8l, 43.6 M parameters
+    licence: MIT
+    classes:
+      helmet: [Hardhat]
+      no_helmet: [NO-Hardhat]
+      vest: [Safety Vest]
+      no_vest: [NO-Safety Vest]
+      person: [Person]
+  keremberke_v8n:
+    source: https://huggingface.co/keremberke/yolov8n-hard-hat-detection
+    weights: weights/ppe/keremberke_hardhat/yolov8n_hardhat.pt   # resaved for the current Ultralytics
+    licence: not stated
+    classes:
+      helmet: [Hardhat]
+      no_helmet: [NO-Hardhat]
+  sh17_v9t:
+    source: https://github.com/ahmadmughees/SH17dataset (release v1, yolo9t.pt)
+    weights: weights/ppe/sh17/yolo9t_resaved.pt   # resaved so loading does not need dill
+    licence: CC BY-NC-SA 4.0
+    classes: &sh17
+      helmet: [helmet]
+      head: [head]
+      vest: [safety-vest]
+      person: [person]
+  sh17_v10n:
+    source: https://github.com/ahmadmughees/SH17dataset (release v1, yolo10n.pt)
+    weights: weights/ppe/sh17/yolo10n_resaved.pt
+    licence: CC BY-NC-SA 4.0
+    classes: *sh17
+  sh17_v8n:
+    source: https://github.com/ahmadmughees/SH17dataset (release v1, yolo8n.pt)
+    weights: weights/ppe/sh17/yolo8n.pt
+    licence: CC BY-NC-SA 4.0
+    classes: *sh17
+  sh17_v8s:
+    source: https://github.com/ahmadmughees/SH17dataset (release v1, yolo8s.pt)
+    weights: weights/ppe/sh17/yolo8s.pt
+    licence: CC BY-NC-SA 4.0
+    classes: *sh17
