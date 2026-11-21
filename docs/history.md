@@ -86,6 +86,11 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
   - Why: YOLOE-26n zero-shot found 93% of the people but 18% of the machines by their right class; the fine-tuned YOLO26n found 83% and 71%. Running both on every frame would take 108 ms per frame on the laptop instead of 46, and 17.2 MB of weights instead of 5.5, with two full-frame models where the architecture runs one (D2, D3).
   - What: YOLOE-26n fine-tuned on our classes with its backbone frozen, which keeps the YOLO26n network and cost. A first run at learning rate 0.001 found too few machines (recall 0.879 on the CS_Detection test split); the second, at 0.003, reached 0.895 and finds 91 of the 103 people on the tune frames.
   - Compared with the public construction detectors on the same frames: it finds the most people; only SiteSense, a large YOLO26-L model with no person class, finds more machines by their type.
+- **PPE candidates measured on the laptop** (18 November, S0-8 and S2-1, `eval/RESULTS.md`, `docs/benchmarks.md`).
+  - What the downloads are: Vinayakmane47's published model is a YOLOv8l (43.6 M parameters); keremberke is a YOLOv8n that detects helmets only; SH17 publishes YOLOv8, v9 and v10 weights in several sizes, with `head` and `helmet` classes but no "no vest" class.
+  - Speed: a batch of 8 crops at 256 px takes 1.4 s with the YOLOv8l and 84 to 116 ms with the nano models.
+  - Accuracy on Construction-PPE worker crops, scored with the node's own rule (`edge_camera/ppe.py`): SH17 YOLOv9t reaches F1 0.78 on helmets and 0.76 on vests on the test split, like the YOLOv8l at about 1/17 of the time. keremberke flags only 28% of the workers without a helmet.
+  - Rule change: SH17 boxes helmeted heads as heads and often finds the helmet weakly, so even a weak helmet or vest box now blocks an alarm that rests on something missing (`ppe.weak_box_confidence`, chosen on the train and valid photos).
 
 ## Still open
 

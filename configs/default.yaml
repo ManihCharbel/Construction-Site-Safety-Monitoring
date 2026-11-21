@@ -31,10 +31,12 @@ quality_gate:                # doc 2.2
 ppe:                         # doc 2.3
   model: weights/ppe/candidate.onnx   # chosen in O8
   crop_size: 256
-  crop_padding: 0.15         # 10 to 20 percent, keeping aspect ratio
-  head_region_fraction: 0.35 # top share of the crop where a helmet box counts
-  torso_region: [0.25, 0.75] # vertical share of the crop where a vest box counts
+  crop_padding: 0.15         # 10 to 20 percent: the box grows by this share of its width and height, half on each side
+  head_region_fraction: 0.35 # top share of the worker's box where a helmet box's centre counts
+  torso_region: [0.25, 0.75] # vertical share of the worker's box where a vest box's centre counts
   min_box_confidence: 0.5
+  weak_box_confidence: 0.1  # a helmet or vest box this confident blocks an alarm that rests on its absence (bare head, missing vest); it never confirms wearing. Chosen on Construction-PPE train+val (S2-1)
+  missing_vest_means_not_wearing: false  # only for a model with no "no vest" class (SH17): a person it sees with no vest box counts as not wearing; false = can't tell
   fallback_full_frame_hz: 0  # 0 = off; set to 1 or 2 if the crop path is too slow
 
 vote:                        # doc 2.4
