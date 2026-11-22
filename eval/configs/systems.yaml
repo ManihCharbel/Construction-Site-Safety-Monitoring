@@ -1,0 +1,32 @@
+# Frozen systems for the locked test (eval/docs/PROTOCOL.md, Section 6.4, v1.5). Each setting
+# chosen on dev (korea_1-2 subset, korea_1-1, korea_4-3, after the blind no_person check) by
+# the most dev hits minus dev false alarms; grids in data/system_eval/runs/grid_dev/*/grid.json.
+# Do not edit after the test run: any change is a deviation.
+#
+# Dev results of the chosen points (103 required episodes, 0.19 h):
+#   S   76 hits, 20 false alarms    B1  85 hits, 39 false alarms
+#   B2  82 hits, 19 false alarms
+systems:
+  S:          # proposed cascade: detector, gate, Construction-Hazard-Detection on crops, vote, rules
+    kind: S
+    ppe_model: chd
+    min_box_confidence: 0.25
+    required_flags: 2
+    missing_vest_means_not_wearing: false
+  B1:         # colour rule (non-ML): hard-hat and hi-vis pixel shares on the gated crops
+    kind: colour
+    lo: 0.02
+    hi: 0.35
+    required_flags: 4
+  B2:         # SH17 YOLOv9t on the whole frame at 640 px (published PPE model, no cascade)
+    kind: full_frame
+    ppe_model: sh17_v9t
+    min_box_confidence: 0.5
+    required_flags: 4
+    missing_vest_means_not_wearing: true
+  S_v1:       # secondary: S with the earlier yolo26n_v1 detector (replayed with --tag v1)
+    kind: S
+    ppe_model: chd
+    min_box_confidence: 0.25
+    required_flags: 2
+    missing_vest_means_not_wearing: false
