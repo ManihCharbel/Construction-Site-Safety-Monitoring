@@ -24,6 +24,12 @@ systems:
     min_box_confidence: 0.5
     required_flags: 4
     missing_vest_means_not_wearing: true
+  B3:         # zero-shot YOLOE-26n text prompts on the gated crops (added in v1.6; dev 70 hits, 8 FA)
+    kind: crop_ppe
+    ppe_model: yoloe26n_zs
+    min_box_confidence: 0.1
+    required_flags: 4
+    missing_vest_means_not_wearing: true
   S_v1:       # secondary: S with the earlier yolo26n_v1 detector (replayed with --tag v1)
     kind: S
     ppe_model: chd
