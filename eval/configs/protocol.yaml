@@ -68,6 +68,13 @@ tuning:
   b2_grid:
     ppe_min_box_confidence: [0.25, 0.35, 0.5]
     vote_required_flags: [2, 3, 4]
+  # B3 (added after the test set had been scored): zero-shot YOLOE-26n with text prompts on the
+  # gated crops. Same budget (3 x 3); the confidences span its dev score range (helmet median
+  # 0.14, head 0.10, vest 0.07 on dev crops), since prompt scores run far below trained models'.
+  b3_ppe_model: yoloe26n_zs
+  b3_grid:
+    ppe_min_box_confidence: [0.1, 0.15, 0.25]
+    vote_required_flags: [2, 3, 4]
 
 agreement:
   box_iou: 0.5

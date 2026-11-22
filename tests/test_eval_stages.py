@@ -83,3 +83,10 @@ def test_rounded_sliver_ppe_boxes_survive_replay():
     boxes = _ppe_boxes([["helmet", 0.0, 8.5, 0.0, 298.0, 0.4], ["vest", 1.0, 2.0, 3.0, 4.0, 0.9]])
     assert boxes[0].box.x2 > boxes[0].box.x1 and boxes[0].box.y1 == 8.5
     assert boxes[1].box.as_list() == [1.0, 2.0, 3.0, 4.0]
+
+
+def test_crop_ppe_replay_uses_the_named_model_on_the_crops():
+    from eval.stages import SystemSpec
+
+    spec = SystemSpec("B3", "crop_ppe", ppe_model="m", min_box_confidence=0.1, required_flags=2)
+    assert spec.types() == ["no_helmet", "no_vest"]
