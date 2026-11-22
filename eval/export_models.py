@@ -37,19 +37,25 @@ CHD = {
 }
 
 
-# Zero-shot YOLOE with text prompts (B3). The prompts are fixed here, before any run; the text
-# embeddings are baked into the export, so the ONNX file runs offline like any other model.
+# Zero-shot YOLOE with text prompts: 26n on the crops (B3), 26s on the whole frame (B4). The
+# prompts are fixed here, before any run, and are the same for both; the text embeddings are
+# baked into the export, so the ONNX file runs offline like any other model.
+YOLOE_PROMPTS = ["person", "hard hat", "head", "safety vest"]
 YOLOE_ZS = {
-    "weights": "weights/baselines/yoloe-26n-seg.pt",
-    "source": "Ultralytics YOLOE-26n-seg, zero-shot with text prompts (MobileCLIP2 text encoder)",
-    "licence": "AGPL-3.0",
-    "prompts": ["person", "hard hat", "head", "safety vest"],
-    "classes": {
-        "person": ["person"],
-        "helmet": ["hard hat"],
-        "head": ["head"],
-        "vest": ["safety vest"],
-    },
+    name: {
+        "weights": f"weights/baselines/yoloe-26{size}-seg.pt",
+        "source": f"Ultralytics YOLOE-26{size}-seg, zero-shot with text prompts "
+        "(MobileCLIP2 text encoder)",
+        "licence": "AGPL-3.0",
+        "prompts": YOLOE_PROMPTS,
+        "classes": {
+            "person": ["person"],
+            "helmet": ["hard hat"],
+            "head": ["head"],
+            "vest": ["safety vest"],
+        },
+    }
+    for name, size in (("yoloe26n_zs", "n"), ("yoloe26s_zs", "s"))
 }
 
 
@@ -128,19 +134,17 @@ def main(argv: list[str] | None = None) -> int:
         export(
             name, weights, c["classes"], args.out, {"source": c["source"], "licence": c["licence"]}
         )
-    if not args.only or "yoloe26n_zs" in args.only:
-        weights = args.weights_root / YOLOE_ZS["weights"]
+    for name, z in YOLOE_ZS.items():
+        if args.only and name not in args.only:
+            continue
+        weights = args.weights_root / z["weights"]
         export(
-            "yoloe26n_zs",
+            name,
             weights,
-            YOLOE_ZS["classes"],
+            z["classes"],
             args.out,
-            {
-                "source": YOLOE_ZS["source"],
-                "licence": YOLOE_ZS["licence"],
-                "prompts": YOLOE_ZS["prompts"],
-            },
-            model=prompted(weights.resolve(), YOLOE_ZS["prompts"]),
+            {"source": z["source"], "licence": z["licence"], "prompts": z["prompts"]},
+            model=prompted(weights.resolve(), z["prompts"]),
         )
     if not args.only or "chd" in args.only:
         export(

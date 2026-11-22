@@ -72,6 +72,16 @@ def test_b3_runs_the_prompted_model_on_the_crops(monkeypatch):
     assert all(x.missing_vest_means_not_wearing for x in b3)
 
 
+def test_b4_runs_the_prompted_model_on_the_whole_frame(monkeypatch):
+    monkeypatch.setattr(run_system, "no_vest_class", lambda m: False)
+    b4 = run_system.grid_specs("B4", PROTOCOL)
+    assert len(b4) == 9 and {x.kind for x in b4} == {"full_frame"}
+    assert {x.ppe_model for x in b4} == {PROTOCOL["tuning"]["b4_ppe_model"]}
+    assert all(x.name.startswith("B4__") for x in b4)
+    assert b4[0].types() == ["no_helmet", "no_vest"]
+    assert all(x.missing_vest_means_not_wearing for x in b4)
+
+
 def test_ppe_model_ignores_mask_coefficients_after_the_class_scores(tmp_path):
     import hashlib
     import json
