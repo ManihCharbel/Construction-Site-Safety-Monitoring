@@ -307,16 +307,17 @@ def main(argv: list[str] | None = None) -> int:
                     f"| {k} | {_f(v['median_ms'], d=1)} | {_f(v['p95_ms'], d=1)} | {_f(v['p99_ms'], d=1)} | {_f(v['median_ms'] * t['pi5_ratio'], d=1)} |"
                 )
         out.append("")
-    a = _load(DATA / "reports" / "attribution_test.json")
-    out += ["## Stage attribution of missed PPE episodes (test, S)", ""]
-    if a:
-        out += [
-            f"Missed required PPE episodes: {a['missed_required_ppe_episodes']}; by stage: {json.dumps(a['by_stage'])}.",
-            "",
-        ]
-        out += ["Vote independence: " + json.dumps(a["vote_independence"]), ""]
-    else:
-        out += ["Not run yet.", ""]
+    for name, system in (("attribution_test.json", "S"), ("attribution_test_s2.json", "S2")):
+        a = _load(DATA / "reports" / name)
+        out += [f"## Stage attribution of missed PPE episodes (test, {system})", ""]
+        if a:
+            out += [
+                f"Missed required PPE episodes: {a['missed_required_ppe_episodes']}; by stage: {json.dumps(a['by_stage'])}.",
+                "",
+            ]
+            out += ["Vote independence: " + json.dumps(a["vote_independence"]), ""]
+        else:
+            out += ["Not run yet.", ""]
     d = _load(DATA / "delivery.json")
     out += ["## Delivery fault trials", ""]
     if d:
