@@ -61,3 +61,48 @@ def test_augment_adds_models_on_the_cached_crops_and_full_frames(tmp_path):
     # The crop is the padded person box (15%: rows 38 to 212, columns 97 to 143), at crop size.
     assert crops.calls == [([(174, 46, 3)], cfg["ppe"]["crop_size"])]
     assert [c[1] for c in full.calls] == [640, 640]
+
+
+def test_b3_runs_the_prompted_model_on_the_crops(monkeypatch):
+    monkeypatch.setattr(run_system, "no_vest_class", lambda m: False)
+    b3 = run_system.grid_specs("B3", PROTOCOL)
+    assert len(b3) == 9 and {x.kind for x in b3} == {"crop_ppe"}
+    assert {x.ppe_model for x in b3} == {PROTOCOL["tuning"]["b3_ppe_model"]}
+    assert b3[0].types() == ["no_helmet", "no_vest"]
+    assert all(x.missing_vest_means_not_wearing for x in b3)
+
+
+def test_ppe_model_ignores_mask_coefficients_after_the_class_scores(tmp_path):
+    import hashlib
+    import json
+
+    import onnx
+    from onnx import TensorProto, helper
+
+    from edge_camera.ppe_model import PPEModel
+
+    # One anchor at the crop centre: two classes, then 32 mask coefficients far larger than any
+    # class score. Reading them as classes would give a class index the model does not have.
+    values = [16.0, 16.0, 8.0, 8.0, 0.2, 0.9] + [5.0] * 32
+    out = helper.make_tensor("v", TensorProto.FLOAT, [1, 38, 1], values)
+    graph = helper.make_graph(
+        [helper.make_node("Constant", [], ["output0"], value=out)],
+        "g",
+        [helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 32, 32])],
+        [helper.make_tensor_value_info("output0", TensorProto.FLOAT, [1, 38, 1])],
+    )
+    path = tmp_path / "m.onnx"
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
+    model.ir_version = 8  # what the installed ONNX Runtime reads
+    onnx.save(model, path)
+    manifest = {
+        "names": ["hard hat", "safety vest"],
+        "classes": {"helmet": ["hard hat"], "vest": ["safety vest"]},
+        "input_size": 32,
+        "input_name": "images",
+        "output_name": "output0",
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+    path.with_suffix(".json").write_text(json.dumps(manifest))
+    boxes = PPEModel(path).detect([np.zeros((32, 32, 3), np.uint8)], 32)[0]
+    assert [(b.item, round(b.confidence, 2)) for b in boxes] == [("vest", 0.9)]

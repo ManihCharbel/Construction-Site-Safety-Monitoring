@@ -143,7 +143,7 @@ def no_vest_class(model: str) -> bool:
 
 def grid_specs(kind: str, protocol: dict) -> list[SystemSpec]:
     """Dev grid of one system (protocol Section 6). S runs `s_ppe_model` on the gated crops, B2
-    `b2_ppe_model` on the whole frame."""
+    `b2_ppe_model` on the whole frame, B3 `b3_ppe_model` on the gated crops."""
     tune = protocol["tuning"]
     specs = []
     if kind == "S":
@@ -172,6 +172,20 @@ def grid_specs(kind: str, protocol: dict) -> list[SystemSpec]:
                         required_flags=flags,
                     )
                 )
+    elif kind == "B3":
+        # Same detector, gate and crops as S, another PPE model on the crops; PPE events only.
+        g, model = tune["b3_grid"], tune["b3_ppe_model"]
+        for conf, flags in itertools.product(g["ppe_min_box_confidence"], g["vote_required_flags"]):
+            specs.append(
+                SystemSpec(
+                    f"B3__{model}__c{conf}__v{flags}",
+                    "crop_ppe",
+                    ppe_model=model,
+                    min_box_confidence=conf,
+                    required_flags=flags,
+                    missing_vest_means_not_wearing=not no_vest_class(model),
+                )
+            )
     elif kind == "B2":
         g, model = tune["b2_grid"], tune["b2_ppe_model"]
         for conf, flags in itertools.product(g["ppe_min_box_confidence"], g["vote_required_flags"]):
@@ -336,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--full-frame", nargs="*", default=[])
     g = sub.add_parser("grid")
     g.add_argument("--set", required=True)
-    g.add_argument("--kind", required=True, choices=["S", "colour", "B2"])
+    g.add_argument("--kind", required=True, choices=["S", "colour", "B2", "B3"])
     r = sub.add_parser("replay")
     r.add_argument("--set", required=True)
     r.add_argument("--systems", type=Path, required=True)

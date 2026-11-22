@@ -1,5 +1,5 @@
-"""Export the PPE candidates and the Construction-Hazard-Detection model to ONNX with the
-manifest edge_camera/ppe_model.py reads. Laptop only (needs `ultralytics`); the node never
+"""Export the PPE models (candidates, Construction-Hazard-Detection, zero-shot YOLOE) to ONNX
+with the manifest edge_camera/ppe_model.py reads. Laptop only (needs `ultralytics`); the node never
 loads PyTorch.
 
     python eval/export_models.py --weights-root . --out data/system_eval/models
@@ -37,10 +37,43 @@ CHD = {
 }
 
 
-def export(name: str, weights: Path, classes: dict, out: Path, extra: dict) -> Path:
+# Zero-shot YOLOE with text prompts (B3). The prompts are fixed here, before any run; the text
+# embeddings are baked into the export, so the ONNX file runs offline like any other model.
+YOLOE_ZS = {
+    "weights": "weights/baselines/yoloe-26n-seg.pt",
+    "source": "Ultralytics YOLOE-26n-seg, zero-shot with text prompts (MobileCLIP2 text encoder)",
+    "licence": "AGPL-3.0",
+    "prompts": ["person", "hard hat", "head", "safety vest"],
+    "classes": {
+        "person": ["person"],
+        "helmet": ["hard hat"],
+        "head": ["head"],
+        "vest": ["safety vest"],
+    },
+}
+
+
+def prompted(weights: Path, prompts: list[str]):
+    """YOLOE with its vocabulary set to the text prompts. Ultralytics looks for the text encoder
+    (mobileclip2_b.ts) in the working directory, so it runs from the weights' folder."""
+    import os
+
+    from ultralytics import YOLOE
+
+    here = Path.cwd()
+    os.chdir(weights.parent)
+    try:
+        model = YOLOE(str(weights))
+        model.set_classes(prompts, model.get_text_pe(prompts))
+    finally:
+        os.chdir(here)
+    return model
+
+
+def export(name: str, weights: Path, classes: dict, out: Path, extra: dict, model=None) -> Path:
     from ultralytics import YOLO
 
-    model = YOLO(str(weights))
+    model = model or YOLO(str(weights))
     kwargs = {"format": "onnx", "dynamic": True, "imgsz": 640, "simplify": False}
     try:
         exported = Path(model.export(**kwargs, end2end=False))
@@ -54,7 +87,15 @@ def export(name: str, weights: Path, classes: dict, out: Path, extra: dict) -> P
     session = ort.InferenceSession(str(dest), providers=["CPUExecutionProvider"])
     output = session.get_outputs()[0]
     names = [model.names[k] for k in sorted(model.names)]
-    layout = "raw" if output.shape[1] == 4 + len(names) else "unknown"
+    # The channel count is dynamic in the graph; a dummy crop shows it.
+    import numpy as np
+
+    probe = session.run(
+        [output.name], {session.get_inputs()[0].name: np.zeros((1, 3, 256, 256), np.float32)}
+    )[0]
+    extra_channels = probe.shape[1] - 4 - len(names)
+    # A segmentation head appends 32 mask coefficients after the class scores; they are ignored.
+    layout = {0: "raw", 32: "raw+mask32"}.get(extra_channels, "unknown")
     manifest = {
         "names": names,
         "classes": classes,
@@ -86,6 +127,20 @@ def main(argv: list[str] | None = None) -> int:
         weights = args.weights_root / c["weights"]
         export(
             name, weights, c["classes"], args.out, {"source": c["source"], "licence": c["licence"]}
+        )
+    if not args.only or "yoloe26n_zs" in args.only:
+        weights = args.weights_root / YOLOE_ZS["weights"]
+        export(
+            "yoloe26n_zs",
+            weights,
+            YOLOE_ZS["classes"],
+            args.out,
+            {
+                "source": YOLOE_ZS["source"],
+                "licence": YOLOE_ZS["licence"],
+                "prompts": YOLOE_ZS["prompts"],
+            },
+            model=prompted(weights.resolve(), YOLOE_ZS["prompts"]),
         )
     if not args.only or "chd" in args.only:
         export(

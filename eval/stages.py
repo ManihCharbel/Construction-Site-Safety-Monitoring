@@ -261,7 +261,7 @@ class SystemSpec:
     """One system under test and its parameters."""
 
     name: str
-    kind: str  # "S", "colour", "full_frame"
+    kind: str  # "S", "colour", "crop_ppe", "full_frame"
     ppe_model: str | None = None
     min_box_confidence: float | None = None
     required_flags: int | None = None
@@ -326,7 +326,7 @@ def replay(
         checks: list[Check] = []
         facts = []
         rows = []
-        if spec.kind in ("S", "colour"):
+        if spec.kind in ("S", "colour", "crop_ppe"):
             results = gate.judge(dets)
             passed_idx = [dets.index(r.detection) for r in results if r.passed]
             if keep_frames is None and passed_idx != rec["passed"]:
@@ -336,7 +336,7 @@ def replay(
             slot = {i: k for k, i in enumerate(rec["passed"])}
             passed_idx = [i for i in passed_idx if i in slot]
             passed = [dets[i] for i in passed_idx]
-            if spec.kind == "S" and passed:
+            if spec.kind in ("S", "crop_ppe") and passed:
                 raw = [
                     (Box(*rec["regions"][slot[i]]), _ppe_boxes(rec["ppe"][spec.ppe_model][slot[i]]))
                     for i in passed_idx
