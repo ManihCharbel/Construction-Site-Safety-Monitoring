@@ -1,7 +1,7 @@
 """CPU constraint (eval/docs/PROTOCOL.md, Section 10): per-stage timing on 4 pinned CPUs, a
 Pi 5 estimate, and a virtual-clock replay of the proposed system at the rate it can reach.
 
-    python -m eval.constraint time --cpus 4 5 6 7 --ppe sh17_v9t --out timing_e4.json
+    python -m eval.constraint time --cpus 4 5 6 7 --ppe chd --out timing_e4.json
     python -m eval.constraint replay --timing data/system_eval/timing_e4.json --set test ...
 
 The Pi 5 estimate multiplies every stage by r = 67 ms / (this machine's NCNN inference time for
@@ -136,22 +136,32 @@ def time_stages(
                 times.append((time.perf_counter() - t0) * 1000)
         results[f"ppe_batch_{k}"] = _summary(times)
 
+    # Frame differencing needs consecutive frames of one camera, so it is timed clip by clip
+    # (frames 0.2 s apart on the virtual clock, so the history fills a whole window), only on
+    # frames with at least one machine, where the stage does work.
+    import cv2
+
     geo = cfg["geometry"]
-    activity = MachineActivity(
-        geo["activity_window_seconds"],
-        geo["activity_min_change"],
-        geo["activity_min_visible_fraction"],
-    )
     detector = ExportedDetector(REPO / "weights/detector/export/yoloe26n_v2.onnx", det_cfg)
-    times = []
-    for i, f in enumerate(frames[: warmup + 60]):
-        dets = detector.detect(f, i)
-        if f.shape[:2] != frames[0].shape[:2]:
-            continue
-        t0 = time.perf_counter()
-        activity.update(f, i * 0.2, dets)
-        if i >= warmup:
-            times.append((time.perf_counter() - t0) * 1000)
+    times, seen = [], 0
+    for folder in sorted(p for p in (DATA / "frames").iterdir() if p.is_dir()):
+        activity = MachineActivity(
+            geo["activity_window_seconds"],
+            geo["activity_min_change"],
+            geo["activity_min_visible_fraction"],
+        )
+        for i, path in enumerate(sorted(folder.glob("*.jpg"))[:40]):
+            f = cv2.imread(str(path))
+            dets = detector.detect(f, i)
+            t0 = time.perf_counter()
+            activity.update(f, i * 0.2, dets)
+            elapsed = (time.perf_counter() - t0) * 1000
+            if any(not d.is_person for d in dets):
+                seen += 1
+                if seen > warmup:
+                    times.append(elapsed)
+        if len(times) >= 100:
+            break
     results["activity"] = _summary(times) if times else None
     ratio = 67.0 / results["stock_yolo26n_ncnn_inference"]["median_ms"]
     results["pi5_ratio"] = ratio
@@ -173,20 +183,26 @@ def frame_ms(
 
 
 def virtual_clock(
-    cache: list[dict], timing: dict, scale: float, target_fps: float = 5.0
+    cache: list[dict], timing: dict, scale: float, max_gap: float = 1.0
 ) -> tuple[set[int], float]:
     """Frames a live node would process: after each frame it takes the next frame available
-    once it is done (frames in between are dropped), at most `target_fps` per second."""
+    once it is done (frames in between are dropped). The cache is already the node's 5 fps
+    sampling, so the cap is that sampling; a second cap here would drop frames whose sampled
+    gap is a little under 0.2 s (24 fps sources). The rate is over the footage the cache
+    covers: gaps over `max_gap` (between scored shots) are not footage."""
     kept: set[int] = set()
     ready = -1e9
-    for rec in sorted(cache, key=lambda r: r["t"]):
+    records = sorted(cache, key=lambda r: r["t"])
+    for rec in records:
         if rec["t"] + 1e-9 < ready:
             continue
         kept.add(rec["frame"])
-        busy = frame_ms(timing, len(rec["passed"]), scale) / 1000
-        ready = rec["t"] + max(busy, 1 / target_fps)
-    span = (max(r["t"] for r in cache) - min(r["t"] for r in cache)) if cache else 0
-    return kept, (len(kept) / span if span else 0.0)
+        ready = rec["t"] + frame_ms(timing, len(rec["passed"]), scale) / 1000
+    gaps = [b["t"] - a["t"] for a, b in zip(records, records[1:], strict=False)]
+    inside = [g for g in gaps if g <= max_gap]
+    step = statistics.median(inside) if inside else 0.0
+    covered = sum(inside) + step * (len(gaps) - len(inside) + 1) if records else 0.0
+    return kept, (len(kept) / covered if covered else 0.0)
 
 
 def cmd_time(args: argparse.Namespace) -> None:
