@@ -152,15 +152,16 @@ def adjudication_section() -> list[str]:
             continue
         for path in rounds:
             items = _load(path)
+            name = "round 1" if path.stem == "items" else f"round {path.stem.split('_')[1]}"
             dec = folder / path.name.replace("items", "decisions").replace(".json", ".yaml")
             if not dec.exists():
-                lines.append(f"- {set_name}, {path.stem}: decisions pending.")
+                lines.append(f"- {set_name}, {name}: decisions pending.")
                 continue
             d = yaml.safe_load(dec.read_text(encoding="utf-8")) or {}
             people = [v for v in d.values() if v.get("person")]
             judgeable = [v for v in people if v.get("helmet") != "cant_tell"]
             lines.append(
-                f"- {set_name}, {path.stem}: {len(items['items'])} merged no_person items from "
+                f"- {set_name}, {name}: {len(items['items'])} merged no_person items from "
                 f"{items['runs']} runs; {len(people)} real people added ({len(judgeable)} with a "
                 f"visible head), {len(d) - len(people)} not a person."
             )
