@@ -2,6 +2,7 @@
 Pi 5 estimate, and a virtual-clock replay of the proposed system at the rate it can reach.
 
     python -m eval.constraint time --cpus 4 5 6 7 --ppe chd --out timing_e4.json
+    python -m eval.constraint time --cpus 4 5 6 7 --ppe chd --full-frame yoloe26s_zs --out ...
     python -m eval.constraint replay --timing data/system_eval/timing_e4.json --set test ...
 
 The Pi 5 estimate multiplies every stage by r = 67 ms / (this machine's NCNN inference time for
@@ -78,8 +79,15 @@ def stock_ncnn(threads: int) -> Any:
 
 
 def time_stages(
-    cpus: list[int], threads: int, ppe_name: str, n_frames: int, warmup: int = 10
+    cpus: list[int],
+    threads: int,
+    ppe_name: str,
+    n_frames: int,
+    warmup: int = 10,
+    full_frame: tuple[str, ...] = (),
 ) -> dict:
+    """Per-stage times. `full_frame` models (baselines without the cascade) are timed once per
+    frame at 640 px in the same run, so they compare with the detector and crops directly."""
     import ncnn
 
     from edge_camera.activity import MachineActivity
@@ -135,6 +143,16 @@ def time_stages(
             if i >= warmup:
                 times.append((time.perf_counter() - t0) * 1000)
         results[f"ppe_batch_{k}"] = _summary(times)
+
+    for name in full_frame:
+        model = PPEModel(DATA / "models" / f"{name}.onnx", threads=threads)
+        times = []
+        for i, f in enumerate(frames):
+            t0 = time.perf_counter()
+            model.detect([f], 640)
+            if i >= warmup:
+                times.append((time.perf_counter() - t0) * 1000)
+        results[f"full_frame_{name}"] = _summary(times)
 
     # Frame differencing needs consecutive frames of one camera, so it is timed clip by clip
     # (frames 0.2 s apart on the virtual clock, so the history fills a whole window), only on
@@ -206,7 +224,9 @@ def virtual_clock(
 
 
 def cmd_time(args: argparse.Namespace) -> None:
-    result = time_stages(args.cpus, args.threads, args.ppe, args.frames)
+    result = time_stages(
+        args.cpus, args.threads, args.ppe, args.frames, full_frame=tuple(args.full_frame)
+    )
     args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(
         json.dumps(
@@ -261,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--threads", type=int, default=4)
     t.add_argument("--ppe", required=True)
     t.add_argument("--frames", type=int, default=320)
+    t.add_argument("--full-frame", nargs="*", default=[], help="full-frame models to time too")
     t.add_argument("--out", type=Path, required=True)
     r = sub.add_parser("replay")
     r.add_argument("--timing", type=Path, required=True)

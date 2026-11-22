@@ -276,6 +276,10 @@ def main(argv: list[str] | None = None) -> int:
         out += (metrics_table(rep) + [""]) if rep else ["Not run yet.", ""]
     for name, title in (
         ("timing_e4.json", "Timing, 4 E-cores"),
+        (
+            "timing_e4_b4.json",
+            "Timing, 4 E-cores, B4 next to the cascade (separate run; compare within it)",
+        ),
         ("timing_p4.json", "Timing, 4 P-core threads"),
     ):
         t = _load(DATA / name)
