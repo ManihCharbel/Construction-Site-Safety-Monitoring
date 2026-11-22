@@ -1,0 +1,23 @@
+# Locked test set: shots chosen on content only (protocol v1.1): fixed or slow-pan for at least
+# 10 s, workers on foot in the clip, site-camera framing (close-ups of hands, faces or machine
+# parts left out). Chosen from contact sheets of raw frames, before any system ran on them.
+# Clip -> shots kept (every other scored shot of the clip is excluded) and site cluster.
+clips:
+  mixkit_10030: {source: mixkit, site: mixkit_tower_top, shots: all}
+  mixkit_26463: {source: mixkit, site: mixkit_road_backhoe, shots: all}
+  mixkit_31449: {source: mixkit, site: mixkit_building_frame, shots: all}
+  mixkit_32296: {source: mixkit, site: mixkit_building_frame, shots: all}
+  mixkit_36644: {source: mixkit, site: mixkit_trailer_workers, shots: all}
+  dvids_1030540: {source: dvids, site: dvids_montgomery_locks, shots: [s226, s232, s233, s249, s269, s274]}
+  dvids_529088: {source: dvids, site: dvids_dol_building, shots: [s9]}
+  dvids_529089: {source: dvids, site: dvids_dol_building, shots: [s1, s4, s5, s19]}
+  dvids_529095: {source: dvids, site: dvids_dol_building, shots: [s6, s8]}
+  dvids_657842: {source: dvids, site: dvids_djibouti_clinic, shots: [s89]}
+  dvids_860041: {source: dvids, site: dvids_fort_eustis, shots: [s169]}
+  dvids_958263: {source: dvids, site: dvids_bear_creek_debris, shots: [s21, s25, s27, s111, s143, s167]}
+  dvids_1009832: {source: dvids, site: dvids_baltops_ramp, shots: [s23]}
+  dvids_716100: {source: dvids, site: dvids_border_barrier, shots: [s13, s50, s54, s63, s65, s73, s75, s83, s87]}
+  dvids_870824: {source: dvids, site: dvids_jber_runway, shots: [s3, s9, s10, s11, s13, s16, s35]}
+  dvids_346859: {source: dvids, site: dvids_seabees_steel, shots: [s3, s91]}
+  dvids_285788: {source: dvids, site: dvids_philippines_footbridge, shots: [s55, s65, s81, s108, s186]}
+  dvids_748555: {source: dvids, site: dvids_guam_medical_facility, shots: [s26, s133, s137]}
