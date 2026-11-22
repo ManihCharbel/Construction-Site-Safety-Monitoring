@@ -30,7 +30,13 @@ systems:
     min_box_confidence: 0.1
     required_flags: 4
     missing_vest_means_not_wearing: true
-  S_v1:       # secondary: S with the earlier yolo26n_v1 detector (replayed with --tag v1)
+  B4:         # zero-shot YOLOE-26s text prompts on the whole frame, no cascade (added in v1.7; dev 69 hits, 28 FA)
+    kind: full_frame
+    ppe_model: yoloe26s_zs
+    min_box_confidence: 0.15
+    required_flags: 4
+    missing_vest_means_not_wearing: true
+  S_v1:      # secondary: S with the earlier yolo26n_v1 detector (replayed with --tag v1)
     kind: S
     ppe_model: chd
     min_box_confidence: 0.25
