@@ -82,6 +82,27 @@ def test_b4_runs_the_prompted_model_on_the_whole_frame(monkeypatch):
     assert all(x.missing_vest_means_not_wearing for x in b4)
 
 
+def test_s2_is_s_with_its_fixed_small_worker_settings():
+    s2_cfg = PROTOCOL["tuning"]["s2"]
+    s2 = run_system.grid_specs("S2", PROTOCOL)
+    assert len(s2) == 9 and {x.kind for x in s2} == {"S"}
+    assert {x.ppe_model for x in s2} == {s2_cfg["ppe_model"]}
+    assert all(x.gate_min_height == s2_cfg["gate_min_height"] for x in s2)
+    assert all(x.missing_vest_means_not_wearing for x in s2)
+    assert s2[0].types() == run_system.grid_specs("S", PROTOCOL)[0].types()
+
+
+def test_spec_gate_minimum_overrides_the_config_only_for_that_system():
+    from eval.stages import SystemSpec
+
+    cfg = load_config(harness.CONFIG)
+    before = cfg["quality_gate"]["min_box_height_px"]
+    c = SystemSpec("x", "S", gate_min_height=40).config(cfg)
+    assert c["quality_gate"]["min_box_height_px"] == 40
+    assert cfg["quality_gate"]["min_box_height_px"] == before
+    assert SystemSpec("y", "S").config(cfg)["quality_gate"]["min_box_height_px"] == before
+
+
 def test_ppe_model_ignores_mask_coefficients_after_the_class_scores(tmp_path):
     import hashlib
     import json

@@ -268,6 +268,7 @@ class SystemSpec:
     lo: float | None = None
     hi: float | None = None
     missing_vest_means_not_wearing: bool | None = None
+    gate_min_height: int | None = None  # must match the gate the cache was built with
 
     def types(self) -> list[str]:
         if self.kind == "S":
@@ -282,6 +283,8 @@ class SystemSpec:
             c["ppe"]["missing_vest_means_not_wearing"] = self.missing_vest_means_not_wearing
         if self.required_flags is not None:
             c["vote"]["required_flags"] = self.required_flags
+        if self.gate_min_height is not None:
+            c["quality_gate"]["min_box_height_px"] = self.gate_min_height
         return c
 
 

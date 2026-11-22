@@ -85,9 +85,11 @@ def time_stages(
     n_frames: int,
     warmup: int = 10,
     full_frame: tuple[str, ...] = (),
+    input_size: int = 640,
 ) -> dict:
     """Per-stage times. `full_frame` models (baselines without the cascade) are timed once per
-    frame at 640 px in the same run, so they compare with the detector and crops directly."""
+    frame at 640 px in the same run, so they compare with the detector and crops directly.
+    `input_size` picks the detector export of that size (`yoloe26n_v2_<size>` unless 640)."""
     import ncnn
 
     from edge_camera.activity import MachineActivity
@@ -98,8 +100,16 @@ def time_stages(
     _pin(cpus)
     cfg = load_config(ROOT / "configs" / "default.yaml")
     frames = _frames(n_frames)
-    det_cfg = dict(cfg["detector"], threads=threads)
-    results: dict[str, Any] = {"cpus": cpus, "threads": threads, "frames": len(frames)}
+    det_cfg = dict(cfg["detector"], threads=threads, input_size=input_size)
+    stem = "yoloe26n_v2" if input_size == 640 else f"yoloe26n_v2_{input_size}"
+    det_ncnn = REPO / f"weights/detector/export/{stem}_ncnn_model/model.ncnn.param"
+    det_onnx = REPO / f"weights/detector/export/{stem}.onnx"
+    results: dict[str, Any] = {
+        "cpus": cpus,
+        "threads": threads,
+        "frames": len(frames),
+        "detector_input_size": input_size,
+    }
 
     # Stock YOLO26n, NCNN inference only (the figure the Pi estimate is anchored to).
     net = stock_ncnn(threads)
@@ -114,10 +124,7 @@ def time_stages(
             times.append((time.perf_counter() - t0) * 1000)
     results["stock_yolo26n_ncnn_inference"] = _summary(times)
 
-    for name, model in (
-        ("detector_ncnn", REPO / "weights/detector/export/yoloe26n_v2_ncnn_model/model.ncnn.param"),
-        ("detector_onnx", REPO / "weights/detector/export/yoloe26n_v2.onnx"),
-    ):
+    for name, model in (("detector_ncnn", det_ncnn), ("detector_onnx", det_onnx)):
         detector = ExportedDetector(model, det_cfg)
         times = []
         for i, f in enumerate(frames):
@@ -160,7 +167,7 @@ def time_stages(
     import cv2
 
     geo = cfg["geometry"]
-    detector = ExportedDetector(REPO / "weights/detector/export/yoloe26n_v2.onnx", det_cfg)
+    detector = ExportedDetector(det_onnx, det_cfg)
     times, seen = [], 0
     for folder in sorted(p for p in (DATA / "frames").iterdir() if p.is_dir()):
         activity = MachineActivity(
@@ -225,7 +232,12 @@ def virtual_clock(
 
 def cmd_time(args: argparse.Namespace) -> None:
     result = time_stages(
-        args.cpus, args.threads, args.ppe, args.frames, full_frame=tuple(args.full_frame)
+        args.cpus,
+        args.threads,
+        args.ppe,
+        args.frames,
+        full_frame=tuple(args.full_frame),
+        input_size=args.input_size,
     )
     args.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(
@@ -254,7 +266,8 @@ def cmd_replay(args: argparse.Namespace) -> None:
         spec = SystemSpec(name=f"{args.system}_cpu_{label}", **spec_cfg)
         per_clip, rates = {}, {}
         for clip in clips_of(args.set):
-            path = DATA / "cache" / args.set / f"{clip}.jsonl.gz"
+            folder = f"{args.set}_{args.tag}" if args.tag else args.set
+            path = DATA / "cache" / folder / f"{clip}.jsonl.gz"
             if not path.exists():
                 continue
             cache = load_cache(path)
@@ -282,12 +295,14 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--ppe", required=True)
     t.add_argument("--frames", type=int, default=320)
     t.add_argument("--full-frame", nargs="*", default=[], help="full-frame models to time too")
+    t.add_argument("--input-size", type=int, default=640, help="detector export size to time")
     t.add_argument("--out", type=Path, required=True)
     r = sub.add_parser("replay")
     r.add_argument("--timing", type=Path, required=True)
     r.add_argument("--set", required=True)
     r.add_argument("--systems", type=Path, required=True)
     r.add_argument("--system", default="S")
+    r.add_argument("--tag", default="", help="cache tag of the system (S2: s2)")
     r.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     {"time": cmd_time, "replay": cmd_replay}[args.cmd](args)
