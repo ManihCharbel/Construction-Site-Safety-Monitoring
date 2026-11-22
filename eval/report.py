@@ -105,7 +105,7 @@ def comparison_table(report: dict) -> list[str]:
     return lines
 
 
-GRID_KINDS = ("S", "colour", "B2", "B3")  # run_system grid kinds of S, B1 to B3
+GRID_KINDS = ("S", "colour", "B2", "B3", "B4")  # run_system grid kinds of S, B1 to B4
 
 
 def _grid(set_name: str, kind: str) -> dict | None:
@@ -172,7 +172,7 @@ def curves_section() -> list[str]:
     """Secondary: every dev grid point replayed on test (recall and false alarms), no choosing."""
     frozen = _frozen()
     lines = []
-    for kind, sys_name in zip(GRID_KINDS, ("S", "B1", "B2", "B3"), strict=True):
+    for kind, sys_name in zip(GRID_KINDS, ("S", "B1", "B2", "B3", "B4"), strict=True):
         g = _grid("test", kind)
         if g is None:
             lines.append(f"- {sys_name}: not run.")
@@ -250,6 +250,11 @@ def main(argv: list[str] | None = None) -> int:
             "test_b3",
             "S against B3, zero-shot YOLOE prompts on the crops (added after the test set had "
             "been scored; compared on its own, outside the B1 and B2 family)",
+        ),
+        (
+            "test_b4",
+            "S against B4, zero-shot YOLOE prompts on the whole frame, no cascade (added after "
+            "the test set had been scored; compared on its own, outside the B1 and B2 family)",
         ),
         ("test_s_v1", "S against S_v1, the earlier detector (secondary)"),
     ):

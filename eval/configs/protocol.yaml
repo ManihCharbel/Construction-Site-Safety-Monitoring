@@ -75,6 +75,13 @@ tuning:
   b3_grid:
     ppe_min_box_confidence: [0.1, 0.15, 0.25]
     vote_required_flags: [2, 3, 4]
+  # B4 (added after the test set had been scored): zero-shot YOLOE-26s with the same prompts on
+  # the whole frame at 640 px, no cascade. Same budget; its dev full-frame scores sit in B3's
+  # range (helmet median 0.17, head 0.10, vest 0.08), so it gets B3's confidences.
+  b4_ppe_model: yoloe26s_zs
+  b4_grid:
+    ppe_min_box_confidence: [0.1, 0.15, 0.25]
+    vote_required_flags: [2, 3, 4]
 
 cpu:
   pinned_cpus: 4
