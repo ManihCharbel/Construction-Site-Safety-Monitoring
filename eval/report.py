@@ -18,6 +18,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[1] if ROOT.parent.name == ".worktrees" else ROOT
 DATA = REPO / "data" / "system_eval"
@@ -103,21 +105,90 @@ def comparison_table(report: dict) -> list[str]:
     return lines
 
 
+GRID_KINDS = ("S", "colour", "B2")  # run_system grid kinds of S, B1, B2
+
+
+def _grid(set_name: str, kind: str) -> dict | None:
+    return _load(DATA / "runs" / f"grid_{set_name}" / kind / "grid.json")
+
+
+def _frozen() -> dict:
+    path = ROOT / "eval" / "configs" / "systems.yaml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))["systems"] if path.exists() else {}
+
+
 def grid_section() -> list[str]:
+    """Dev grids: the chosen point (most hits minus false alarms, v1.4), the two sensitivity
+    choices, and the best points by that score."""
     lines = []
-    for kind in ("S", "colour", "full_frame", "chd"):
-        g = _load(DATA / "runs" / "grid_dev" / kind / "grid.json")
+    for kind in GRID_KINDS:
+        g = _grid("dev", kind)
         if g is None:
             lines.append(f"- {kind}: grid not run.")
             continue
         chosen = g["chosen"]["name"] if g["chosen"] else "none"
-        lines.append(f"- {kind}: {len(g['rows'])} settings, chosen **{chosen}**.")
-        best = sorted(g["rows"], key=lambda r: (-(r["recall"] or 0), r["fa_rate"] or 0))[:6]
+        sens = g.get("sensitivity", {})
+        names = {k: (v or {}).get("name", "none") for k, v in sens.items()}
+        lines.append(
+            f"- {kind}: {len(g['rows'])} settings, chosen **{chosen}**; v1.0 rule would pick "
+            f"{names.get('as_written')}, v1.0 rule with recall floor {names.get('recall_floor')}."
+        )
+        best = sorted(g["rows"], key=lambda r: -((r["hits"] or 0) - (r["fa_count"] or 0)))[:5]
         for r in best:
             lines.append(
-                f"  - {r['name']}: recall {r['hits']}/{r['episodes']}, PPE false alarms {r['fa_count']} "
-                f"in {_f(r['fa_hours'], d=3)} h"
+                f"  - {r['name']}: {r['hits']}/{r['episodes']} hits, {r['fa_count']} PPE false "
+                f"alarms in {_f(r['fa_hours'], d=3)} h (hits - false alarms {r['hits'] - r['fa_count']})"
             )
+    return lines
+
+
+def adjudication_section() -> list[str]:
+    lines = []
+    for set_name in ("dev", "test"):
+        folder = DATA / "adjudication" / set_name
+        rounds = sorted(folder.glob("items*.json"))
+        if not rounds:
+            lines.append(f"- {set_name}: not done.")
+            continue
+        for path in rounds:
+            items = _load(path)
+            dec = folder / path.name.replace("items", "decisions").replace(".json", ".yaml")
+            if not dec.exists():
+                lines.append(f"- {set_name}, {path.stem}: decisions pending.")
+                continue
+            d = yaml.safe_load(dec.read_text(encoding="utf-8")) or {}
+            people = [v for v in d.values() if v.get("person")]
+            judgeable = [v for v in people if v.get("helmet") != "cant_tell"]
+            lines.append(
+                f"- {set_name}, {path.stem}: {len(items['items'])} merged no_person items from "
+                f"{items['runs']} runs; {len(people)} real people added ({len(judgeable)} with a "
+                f"visible head), {len(d) - len(people)} not a person."
+            )
+    return lines
+
+
+def curves_section() -> list[str]:
+    """Secondary: every dev grid point replayed on test (recall and false alarms), no choosing."""
+    frozen = _frozen()
+    lines = []
+    for kind, sys_name in zip(GRID_KINDS, ("S", "B1", "B2"), strict=True):
+        g = _grid("test", kind)
+        if g is None:
+            lines.append(f"- {sys_name}: not run.")
+            continue
+        lines += [f"**{sys_name}** ({len(g['rows'])} settings; frozen point marked)", ""]
+        lines += [
+            "| Setting | Hits | Recall | PPE false alarms | per camera-hour |",
+            "|---|---|---|---|---|",
+        ]
+        spec = frozen.get(sys_name, {})
+        for r in sorted(g["rows"], key=lambda r: (-(r["recall"] or 0), r["fa_count"] or 0)):
+            mark = all(r["spec"].get(k) == v for k, v in spec.items() if k != "kind")
+            lines.append(
+                f"| {'**' + r['name'] + '**' if mark else r['name']} | {r['hits']}/{r['episodes']} "
+                f"| {_f(r['recall'], True)} | {r['fa_count']} | {_f(r['fa_rate'])} |"
+            )
+        lines.append("")
     return lines
 
 
@@ -128,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     out: list[str] = ["# System evaluation results", ""]
     out += [
         "Every number below comes from files under `data/system_eval/`; `eval/report.py` writes this page. "
-        "Protocol: `eval/docs/PROTOCOL.md` (v1.1). Claims about the system use the locked test set only.",
+        "Protocol: `eval/docs/PROTOCOL.md` (v1.4). Claims about the system use the locked test set only.",
         "",
     ]
     systems = ROOT / "eval" / "configs" / "systems.yaml"
@@ -142,6 +213,7 @@ def main(argv: list[str] | None = None) -> int:
             "",
         ]
     out += ["## Dev tuning (context only)", ""] + grid_section() + [""]
+    out += ["## Blind check of no_person false alarms (v1.4)", ""] + adjudication_section() + [""]
     for set_name, title in (("dev", "Dev set"), ("test", "Locked test set")):
         rep = _load(DATA / "reports" / set_name / "report.json")
         out += [f"## {title}", ""]
@@ -172,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
                 cells = ", ".join(f"{g}: {v['hits']}/{v['episodes']}" for g, v in groups.items())
                 out.append(f"- {name}: {cells}")
             out.append("")
+    out += ["## Test curves over every dev grid point (secondary, chooses nothing)", ""]
+    out += curves_section()
     for name, title in (
         ("test_oracles", "Oracle runs on the test set (true people, true PPE, true activity)"),
         ("test_cpu", "CPU-constrained replay on the test set"),
@@ -231,6 +305,25 @@ def main(argv: list[str] | None = None) -> int:
                 f"- {r['fault']}: fault event raised: {r['fault_event_raised']}; alerts during the fault: {len(r['alerts_during_fault'])}; people detected during the fault: {r['people_detected_during_fault']} over {r['fault_frames']} frames."
             )
         out.append("")
+    else:
+        out += ["Not run yet.", ""]
+    m = _load(DATA / "module_checks.json")
+    out += ["## Module checks (test, S)", ""]
+    if m:
+        a, o, r = m["machine_activity"], m["operators"], m["gate_rotation"]
+        out += [
+            f"- Machine activity: {a['active_samples']} active and {a['parked_samples']} parked truth "
+            f"samples; flagged active on the truth box {_f(a['recall_on_truth_box'], True)}, detector "
+            f"finds the machine {_f(a['detected_share'], True)}, flagged active on the detected box "
+            f"{_f(a['recall_on_detected_box'], True)}; specificity {a['specificity_on_truth_box']}.",
+            f"- Operators: {o['operator_samples']} truth operator samples, {o['with_zone_checks']} in "
+            f"frames with zone checks, {o['flagged']} flagged in a zone.",
+            f"- Gate rotation (crop cap {r['crop_cap']}): {r['within_target']} of {r['workers']} workers "
+            f"in crowded frames judged at least every {r['target_s']:g} s; median longest gap "
+            f"{_f(r['median_longest_gap_s'], d=1)} s, max {_f(r['max_longest_gap_s'], d=1)} s.",
+            f"- Calibration: {m['calibration']}.",
+            "",
+        ]
     else:
         out += ["Not run yet.", ""]
     g = _load(DATA / "agreement.json")
