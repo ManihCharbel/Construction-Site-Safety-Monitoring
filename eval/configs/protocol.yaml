@@ -86,6 +86,20 @@ tuning:
   b4_grid:
     ppe_min_box_confidence: [0.1, 0.15, 0.25]
     vote_required_flags: [2, 3, 4]
+  # S2 (v1.8, after the test set had been scored): S with the detector at 800 px and the gate
+  # minimum at 40 px, both fixed in advance by the user's choice (dev has no required episode on
+  # a worker under 150 px), and a missing vest box read as not wearing. CHD confidence and vote
+  # tuned on dev with S's grid; replays read the `s2` caches.
+  s2:
+    detector: weights/detector/export/yoloe26n_v2_800.onnx
+    input_size: 800
+    gate_min_height: 40
+    missing_vest_means_not_wearing: true
+    ppe_model: chd
+    cache_tag: s2
+    grid:
+      ppe_min_box_confidence: [0.25, 0.35, 0.5]
+      vote_required_flags: [2, 3, 4]
 
 agreement:
   box_iou: 0.5

@@ -105,7 +105,8 @@ def comparison_table(report: dict) -> list[str]:
     return lines
 
 
-GRID_KINDS = ("S", "colour", "B2", "B3", "B4")  # run_system grid kinds of S, B1 to B4
+GRID_KINDS = ("S", "colour", "B2", "B3", "B4", "S2")  # run_system grid kinds
+GRID_NAMES = ("S", "B1", "B2", "B3", "B4", "S2")  # the system each grid tunes
 
 
 def _grid(set_name: str, kind: str) -> dict | None:
@@ -172,7 +173,7 @@ def curves_section() -> list[str]:
     """Secondary: every dev grid point replayed on test (recall and false alarms), no choosing."""
     frozen = _frozen()
     lines = []
-    for kind, sys_name in zip(GRID_KINDS, ("S", "B1", "B2", "B3", "B4"), strict=True):
+    for kind, sys_name in zip(GRID_KINDS, GRID_NAMES, strict=True):
         g = _grid("test", kind)
         if g is None:
             lines.append(f"- {sys_name}: not run.")
@@ -257,6 +258,11 @@ def main(argv: list[str] | None = None) -> int:
             "the test set had been scored; compared on its own, outside the B1 and B2 family)",
         ),
         ("test_s_v1", "S against S_v1, the earlier detector (secondary)"),
+        (
+            "test_s2",
+            "S2 (detector 800 px, gate 40 px, missing vest read as not wearing) against S and "
+            "B1 to B4 (added after the test set had been scored; exploratory)",
+        ),
     ):
         rep = _load(DATA / "reports" / name / "report.json")
         out += [f"## {title}", ""]
@@ -270,6 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, title in (
         ("test_oracles", "Oracle runs on the test set (true people, true PPE, true activity)"),
         ("test_cpu", "CPU-constrained replay on the test set"),
+        ("test_cpu_s2", "CPU-constrained replay of S2 on the test set"),
     ):
         rep = _load(DATA / "reports" / name / "report.json")
         out += [f"## {title}", ""]
@@ -280,6 +287,7 @@ def main(argv: list[str] | None = None) -> int:
             "timing_e4_b4.json",
             "Timing, 4 E-cores, B4 next to the cascade (separate run; compare within it)",
         ),
+        ("timing_e4_s2.json", "Timing, 4 E-cores, S2 with the detector at 800 px (separate run)"),
         ("timing_p4.json", "Timing, 4 P-core threads"),
     ):
         t = _load(DATA / name)

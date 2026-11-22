@@ -57,6 +57,12 @@ def cmd_cache(args: argparse.Namespace) -> None:
     from edge_camera.ppe_model import PPEModel
 
     cfg = load_config(CONFIG)
+    # A variant system (S2) is cached with its own detector input size and gate minimum; its
+    # replays set the same gate minimum, so the cached gate decisions stay valid.
+    if args.input_size:
+        cfg["detector"]["input_size"] = args.input_size
+    if args.gate_min_height:
+        cfg["quality_gate"]["min_box_height_px"] = args.gate_min_height
     det_cfg = dict(cfg["detector"])
     detector = ExportedDetector(REPO / args.detector, det_cfg)
     models = DATA / "models"
@@ -87,6 +93,8 @@ def cmd_cache(args: argparse.Namespace) -> None:
             "ppe": args.ppe,
             "full_frame": args.full_frame,
             "tag": args.tag,
+            "input_size": cfg["detector"]["input_size"],
+            "gate_min_height": cfg["quality_gate"]["min_box_height_px"],
         },
     )
 
@@ -187,6 +195,24 @@ def grid_specs(kind: str, protocol: dict) -> list[SystemSpec]:
                     missing_vest_means_not_wearing=not no_vest_class(model),
                 )
             )
+    elif kind == "S2":
+        # S with the small-worker settings fixed in advance (detector input size, gate minimum)
+        # and a missing vest box read as not wearing; replayed from its own cache.
+        s2 = tune["s2"]
+        for conf, flags in itertools.product(
+            s2["grid"]["ppe_min_box_confidence"], s2["grid"]["vote_required_flags"]
+        ):
+            specs.append(
+                SystemSpec(
+                    f"S2__{s2['ppe_model']}__c{conf}__v{flags}",
+                    "S",
+                    ppe_model=s2["ppe_model"],
+                    min_box_confidence=conf,
+                    required_flags=flags,
+                    missing_vest_means_not_wearing=s2["missing_vest_means_not_wearing"],
+                    gate_min_height=s2["gate_min_height"],
+                )
+            )
     elif kind in ("B2", "B4"):
         g, model = tune[f"{kind.lower()}_grid"], tune[f"{kind.lower()}_ppe_model"]
         for conf, flags in itertools.product(g["ppe_min_box_confidence"], g["vote_required_flags"]):
@@ -210,8 +236,9 @@ def cmd_grid(args: argparse.Namespace) -> None:
     protocol = load_protocol()
     out = DATA / "runs" / f"grid_{args.set}" / args.kind
     specs = grid_specs(args.kind, protocol)
+    tag = protocol["tuning"]["s2"]["cache_tag"] if args.kind == "S2" else ""
     for spec in specs:
-        run_spec(spec, args.set, out, cfg)
+        run_spec(spec, args.set, out, cfg, tag)
     report = score(
         DATA / "truth",
         out,
@@ -343,6 +370,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--full-frame", nargs="*", default=[])
     c.add_argument("--tag", default="")
     c.add_argument("--force", action="store_true")
+    c.add_argument("--input-size", type=int, help="detector input size (default: config)")
+    c.add_argument("--gate-min-height", type=int, help="gate minimum height (default: config)")
     a = sub.add_parser("augment")
     a.add_argument("--set", required=True)
     a.add_argument("--tag", default="")
@@ -351,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--full-frame", nargs="*", default=[])
     g = sub.add_parser("grid")
     g.add_argument("--set", required=True)
-    g.add_argument("--kind", required=True, choices=["S", "colour", "B2", "B3", "B4"])
+    g.add_argument("--kind", required=True, choices=["S", "S2", "colour", "B2", "B3", "B4"])
     r = sub.add_parser("replay")
     r.add_argument("--set", required=True)
     r.add_argument("--systems", type=Path, required=True)
