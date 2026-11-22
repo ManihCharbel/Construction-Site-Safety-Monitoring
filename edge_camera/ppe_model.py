@@ -3,8 +3,10 @@
 The model is an off-the-shelf PPE detector exported to ONNX with a JSON manifest next to it:
 `names` (model classes in order), `classes` (rule item -> model class names, as in
 eval/ppe_candidates.yaml), `input_size`, `input_name`, `output_name`, `output_layout` (`raw`,
-the Ultralytics (4 + classes) x anchors head) and `sha256`. Crops are letterboxed to the input
-size, run in one batch, and the boxes come back in crop pixels for edge_camera/ppe.py's rule.
+the Ultralytics (4 + classes) x anchors head, or `raw+mask32` with a segmentation head's mask
+coefficients after the classes, which are ignored) and `sha256`. Crops are letterboxed to the
+input size, run in one batch, and the boxes come back in crop pixels for edge_camera/ppe.py's
+rule.
 """
 
 from __future__ import annotations
@@ -62,7 +64,8 @@ class PPEModel:
             outputs.extend(out[: len(chunk) - pad])
         results = []
         for out, (_, scale, left, top), img in zip(outputs, prepared, images, strict=True):
-            anchors = out.T
+            # Only the model's own class scores: a segmentation head's 32 mask coefficients follow.
+            anchors = out.T[:, : 4 + len(self.names)]
             cls = anchors[:, 4:].argmax(axis=1)
             score = anchors[np.arange(len(anchors)), cls + 4]
             keep = score >= FLOOR
