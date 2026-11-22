@@ -36,6 +36,13 @@ systems:
     min_box_confidence: 0.15
     required_flags: 4
     missing_vest_means_not_wearing: true
+  S2:        # exploratory (v1.8): detector 800 px, gate 40 px, missing vest = not wearing; replayed with --tag s2 (dev 70 hits, 9 FA)
+    kind: S
+    ppe_model: chd
+    min_box_confidence: 0.25
+    required_flags: 4
+    missing_vest_means_not_wearing: true
+    gate_min_height: 40
   S_v1:      # secondary: S with the earlier yolo26n_v1 detector (replayed with --tag v1)
     kind: S
     ppe_model: chd
