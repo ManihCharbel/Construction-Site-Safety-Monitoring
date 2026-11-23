@@ -9,6 +9,8 @@ from edge_camera.schema import Box, PPEState
 
 ROOT = Path(__file__).resolve().parents[1]
 PPE = load_config(ROOT / "configs" / "default.yaml")["ppe"]
+PPE["min_box_confidence"] = 0.5  # the rule is tested at fixed thresholds, whatever the node default
+PPE["missing_vest_means_not_wearing"] = False
 WORKER = Box(100, 100, 200, 400)  # 100 px wide, 300 tall: head band ends at 205, torso 175-325
 W, N, C = PPEState.WEARING, PPEState.NOT_WEARING, PPEState.CANT_TELL
 

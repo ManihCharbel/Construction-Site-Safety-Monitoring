@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     out: list[str] = ["# System evaluation results", ""]
     out += [
         "Every number below comes from files under `data/system_eval/`; `eval/report.py` writes this page. "
-        "Protocol: `eval/docs/PROTOCOL.md` (v1.4). Claims about the system use the locked test set only.",
+        "Claims about the system use the locked test set only.",
         "",
     ]
     systems = ROOT / "eval" / "configs" / "systems.yaml"

@@ -1,4 +1,4 @@
-"""CPU constraint (eval/docs/PROTOCOL.md, Section 10): per-stage timing on 4 pinned CPUs, a
+"""CPU constraint: per-stage timing on 4 pinned CPUs, a
 Pi 5 estimate, and a virtual-clock replay of the proposed system at the rate it can reach.
 
     python -m eval.constraint time --cpus 4 5 6 7 --ppe chd --out timing_e4.json

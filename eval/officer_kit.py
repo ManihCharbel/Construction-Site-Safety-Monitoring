@@ -1,4 +1,4 @@
-"""Officer test kit (eval/docs/PROTOCOL.md, Section 10 of the plan; human oversight).
+"""Officer test kit (human oversight).
 
 `build`: takes the proposed system's alerts on the locked test set with their outcomes
 (harness outcomes.jsonl), picks up to 20 (true and false mixed, seed 0), draws the three

@@ -1,4 +1,4 @@
-"""Dev selection rules (protocol 6.4, v1.4)."""
+"""Dev selection rules ."""
 
 from eval.run_system import select, select_as_written
 

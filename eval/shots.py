@@ -1,5 +1,4 @@
-"""Cut a clip into shots and classify each as fixed, slow_pan or moving (eval/docs/PROTOCOL.md,
-Section 4.2, v1.1).
+"""Cut a clip into shots and classify each as fixed, slow_pan or moving.
 
 Frames are read at 5 per second, shrunk to 320 px wide and blurred. Between consecutive frames
 the camera's motion is a similarity transform fitted to background feature flow with RANSAC
@@ -30,9 +29,7 @@ WIDTH = 320
 CUT_CORR = 0.6
 MOVE_FRAC = 0.005  # step shift above this share of the width: fast motion
 DRIFT_FRAC = 0.01  # drift within a fixed segment stays within this share of the width
-SHAKE_MAX_STEPS = (
-    2  # protocol v1.2: up to this many isolated fast steps (0.4 s) are hand-held shake
-)
+SHAKE_MAX_STEPS = 2  # up to this many isolated fast steps (0.4 s) are hand-held shake
 
 
 @dataclass
@@ -129,7 +126,7 @@ def analyse(
 def absorb_shake(
     stats: list[FrameStat], width: int, max_steps: int = SHAKE_MAX_STEPS
 ) -> list[FrameStat]:
-    """Protocol v1.2: a run of at most `max_steps` fast steps between calm frames, with no cut,
+    """A run of at most `max_steps` fast steps between calm frames, with no cut,
     is hand-held shake, not a camera move; those steps are set to no motion so shake does not
     split a view. The view still drifts, so such a run is usually `slow_pan` (PPE types only)."""
     fast = [
@@ -258,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sheet", type=Path)
     parser.add_argument("--every", type=float, default=2.0)
     parser.add_argument("--min-fixed", type=float, default=10.0)
-    parser.add_argument("--shake", action="store_true", help="protocol v1.2 shake tolerance")
+    parser.add_argument("--shake", action="store_true", help="hand-held shake tolerance")
     args = parser.parse_args(argv)
     stats, fps, duration, size = analyse(args.video)
     calm = absorb_shake(stats, size[0]) if args.shake else stats

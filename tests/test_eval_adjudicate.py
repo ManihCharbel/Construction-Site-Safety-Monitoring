@@ -1,4 +1,4 @@
-"""Blind check of no_person false alarms (protocol v1.4)."""
+"""Blind check of no_person false alarms."""
 
 import json
 

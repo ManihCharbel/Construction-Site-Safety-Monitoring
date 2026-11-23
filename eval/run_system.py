@@ -150,7 +150,7 @@ def no_vest_class(model: str) -> bool:
 
 
 def grid_specs(kind: str, protocol: dict) -> list[SystemSpec]:
-    """Dev grid of one system (protocol Section 6). S runs `s_ppe_model` on the gated crops, B2
+    """Dev grid of one system . S runs `s_ppe_model` on the gated crops, B2
     `b2_ppe_model` on the whole frame, B3 `b3_ppe_model` on the gated crops, B4 `b4_ppe_model` on
     the whole frame."""
     tune = protocol["tuning"]
@@ -307,7 +307,7 @@ def _tie(r: dict) -> tuple:
 
 
 def select(rows: list[dict]) -> dict | None:
-    """Protocol v1.4, 6.4: the most (hits - false alarms) on dev; ties: higher recall, then
+    """The most (hits - false alarms) on dev; ties: higher recall, then
     higher vote threshold, then higher confidence."""
     scored = [r for r in rows if r["fa_count"] is not None and r["hits"] is not None]
     if not scored:
@@ -316,7 +316,7 @@ def select(rows: list[dict]) -> dict | None:
 
 
 def select_as_written(rows: list[dict], max_fa: float, floor: float = 0.0) -> dict | None:
-    """Protocol v1.0 rule, kept as a sensitivity check: highest recall among points with FA rate
+    """The earlier rule, kept as a sensitivity check: highest recall among points with FA rate
     at most max_fa; otherwise the lowest FA rate, ties by recall; remaining ties: higher vote,
     then higher confidence. `floor` (v1.4 sensitivity) first drops points whose recall is below
     that fraction of the system's best recall."""

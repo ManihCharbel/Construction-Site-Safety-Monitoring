@@ -1,4 +1,4 @@
-"""Match a system's alerts to the truth episodes of one clip (eval/docs/PROTOCOL.md, Section 5).
+"""Match a system's alerts to the truth episodes of one clip.
 
 An alert is a hit, a duplicate, neutral (it found an optional episode), a false alarm, or
 unscored (outside every scored shot). False alarms get a cause for the error analysis.
@@ -37,7 +37,7 @@ class Alert:
     first_seen: float | None = None
     event_id: str = ""
     # `new` notifies the officer; `merge` and `escalation` are confirmations the rules engine
-    # added to an open event at the same place (protocol v1.3): they can hit an episode, since
+    # added to an open event at the same place: they can hit an episode, since
     # the officer already has an event for that place, but never count as alarms.
     kind: str = "new"
 

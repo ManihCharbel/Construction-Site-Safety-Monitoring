@@ -1,4 +1,4 @@
-"""Blind check of `no_person` false alarms (eval/docs/PROTOCOL.md, Section 5.1, v1.4).
+"""Blind check of `no_person` false alarms.
 
 The truth started from drafts that miss some workers (crouching, cut by the frame edge). An
 alert on such a worker would count as a false alarm. Before scoring, every `no_person` false
@@ -262,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
             side = DATA / "labels" / f"{clip}.adjudicated.yaml"
             adds = adds_by_clip.get(clip, {})
             side.write_text(
-                "# Blind check of no_person false alarms (protocol v1.4): people the drafts\n"
+                "# Blind check of no_person false alarms: people the drafts\n"
                 "# missed, added at one sample each. Written by eval/adjudicate.py.\n"
                 + yaml.safe_dump({"add_people": adds}, sort_keys=False),
                 encoding="utf-8",
