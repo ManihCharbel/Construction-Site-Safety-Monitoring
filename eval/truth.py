@@ -1,5 +1,4 @@
-"""Ground truth for the system evaluation: file format, validation and episode building
-(eval/docs/PROTOCOL.md, Section 4).
+"""Ground truth for the system evaluation: file format, validation and episode building.
 
 One JSON file per clip. Samples sit on frames the node processes; each lists every person and
 machine with the labels of eval/docs/LABELLING_GUIDE.md. Worker and machine tokens are
@@ -39,7 +38,7 @@ MACHINE_TYPES = {
 }
 LIGHTING = {"day", "shade", "night"}
 VIEWS = {"fixed", "slow_pan", "moving", "excluded"}  # excluded: not labelled (dev subset)
-# Protocol v1.1: PPE events are scored on fixed and slow-pan shots (PPE judgement does not need
+# PPE events are scored on fixed and slow-pan shots (PPE judgement does not need
 # a still camera); zone events only on fixed shots (zones, frame differencing and the homography
 # do).
 PPE_TYPES = ("no_helmet", "no_vest")
@@ -299,7 +298,7 @@ def same_place(a: Box, b: Box, min_iou: float) -> bool:
 
 
 def link_fragments(samples: list[dict], gap: float, min_iou: float) -> list[dict]:
-    """Protocol v1.3: join one worker's track fragments within a shot.
+    """Join one worker's track fragments within a shot.
 
     Draft tracks break when a worker is missed for a sample or moves fast, and each fragment
     would otherwise be its own episode: a worker seen once would count as several required

@@ -85,10 +85,12 @@ Choices the doc leaves open. They are defaults so work can start, not D-numbers.
 - Date: 2026-11-13.
 - Agreed by: A, B, C (2026-11-18).
 
-### O8 PPE model
-- Decision: pending. Chosen in S1-8 from accuracy (S2-1) and Pi speed.
-- Candidates: Vinayakmane47 PPE_detection_YOLO (MIT), keremberke yolov8n-hard-hat (no licence stated), SH17 weights (CC BY-NC-SA 4.0).
-- Laptop results (2026-11-18, `eval/RESULTS.md`, `docs/benchmarks.md`): SH17 YOLOv9t is the front-runner (F1 0.78 helmet, 0.76 vest on the Construction-PPE test split; 84 ms for 8 crops on the laptop). Vinayakmane47's model is a YOLOv8l, too slow for the Pi (1.4 s for 8 crops); keremberke detects helmets only.
+### O8 PPE model: Construction-Hazard-Detection (CHD) yolo26n (proposed)
+- Decision: the node's PPE model is the Construction-Hazard-Detection (CHD) yolo26n, run on the gated person crops. It replaces SH17 YOLOv9t, the front-runner in the laptop results of 2026-11-18. The node config (`configs/default.yaml`) is the proposed cascade S2: detector at 800 px, gate minimum 40 px, CHD confidence 0.25, vote 4 of 5, and a missing vest read as not wearing.
+- Why: on the locked test set S2 is better than the colour rule (B1), SH17 on the whole frame (B2), zero-shot YOLOE-26n on the crops (B3) and zero-shot YOLOE-26s on the whole frame (B4): violations caught 229 against 237 for B2 (not different), PPE false alarms 95 against 254, 137 and 418. About 155 ms per frame with 8 workers on the Pi estimate, within the 200 ms budget. S2 was designed after the test set had been seen, so footage no system has seen would confirm it (`eval/docs/VERDICT.md`).
+- Instead of: SH17 YOLOv9t on crops or the whole frame; Vinayakmane47 (YOLOv8l, too slow); keremberke (helmets only).
+- Licence: AGPL-3.0, the same as YOLO26n (O1). Weights: `weights/baselines/chd_yihong1120/yolo26n.pt`, source https://github.com/yihong1120/Construction-Hazard-Detection.
+- Agreed by: pending (A, B, C).
 
 ### Hardware order (S0-5)
 - Parts: pending.

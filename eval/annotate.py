@@ -424,7 +424,7 @@ def build(clip: str, frames_dir: Path, labels_path: Path, out: Path, extra: dict
     labels = yaml.safe_load(labels_path.read_text(encoding="utf-8")) or {}
     side = labels_path.with_name(labels_path.stem + ".adjudicated.yaml")
     if side.exists():
-        # Protocol v1.4 blind check: people the drafts missed, kept apart from the labels.
+        # Blind check: people the drafts missed, kept apart from the labels.
         extra_people = (yaml.safe_load(side.read_text(encoding="utf-8")) or {}).get("add_people")
         labels["add_people"] = {**(labels.get("add_people") or {}), **(extra_people or {})}
     default_person = labels.get("default_person", {})

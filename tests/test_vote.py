@@ -6,6 +6,7 @@ from edge_camera.vote import PersistenceVote
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG = load_config(ROOT / "configs" / "default.yaml")
+CFG["vote"]["required_flags"] = 3  # the vote logic is tested at 3 of 5, whatever the node default
 STEP = 1 / CFG["node"]["target_fps"]  # one processed frame
 HELMET = EventType.NO_HELMET
 SPOT = Box(100, 100, 200, 300)

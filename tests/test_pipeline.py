@@ -9,6 +9,10 @@ from edge_camera.ppe import PPEBox
 from edge_camera.schema import Box, Detection, EventType, PPEResult, PPEState
 
 CFG = load_config("configs/default.yaml")
+CFG["vote"]["required_flags"] = 3  # fixed thresholds, whatever the node default
+CFG["ppe"]["min_box_confidence"] = 0.5
+CFG["ppe"]["missing_vest_means_not_wearing"] = False
+CFG["quality_gate"]["min_box_height_px"] = 80
 START = datetime(2026, 1, 1, tzinfo=UTC)
 WORKER = Box(400, 300, 480, 500)
 

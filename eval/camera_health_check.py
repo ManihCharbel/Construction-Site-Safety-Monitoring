@@ -1,4 +1,4 @@
-"""Camera-health fault injection (eval/docs/PROTOCOL.md, Section 8.3), on a dev clip only.
+"""Camera-health fault injection, on a dev clip only.
 
 Faults are injected into the middle of the clip for `--seconds`: lens covered (black frames),
 frame frozen, camera shifted by 10% of the width, brightness at 10%. The node pipeline runs on

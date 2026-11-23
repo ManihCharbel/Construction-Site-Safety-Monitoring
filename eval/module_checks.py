@@ -1,4 +1,4 @@
-"""Module checks for S on the locked test set (eval/docs/PROTOCOL.md, Section 8).
+"""Module checks for S on the locked test set.
 
 - Machine activity (8.1): on every truth machine sample labelled active or parked, frame
   differencing run on the truth box over the window before the sample (frames read from the
@@ -239,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         "calibration": (
             "not run: no test shot has metric ground references (internet footage, no site "
             "drawings), and the test truth has no machine danger-zone episode whose decision "
-            "could flip; restricted zones were drawn without calibration (DEVIATIONS.md row 9)"
+            "could flip; restricted zones were drawn without calibration"
         ),
         "activity_rows": activity_rows,
         "rotation_rows": rotation_rows,

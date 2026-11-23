@@ -14,7 +14,7 @@ def test_default_config_loads_with_doc_starting_values():
     assert cfg["quality_gate"]["max_occlusion_fraction"] == 0.2
     assert cfg["quality_gate"]["max_crops_per_frame"] == 8
     assert cfg["ppe"]["crop_size"] == 256
-    assert cfg["vote"]["required_flags"] == 3
+    assert cfg["vote"]["required_flags"] == 4
     assert cfg["vote"]["window_checks"] == 5
     assert cfg["rules"]["cooldown_seconds"] == 30
     assert cfg["node"]["target_fps"] == 5

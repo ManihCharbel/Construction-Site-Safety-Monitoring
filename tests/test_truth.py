@@ -1,4 +1,4 @@
-"""Truth-side track fragment linking (protocol v1.3)."""
+"""Truth-side track fragment linking."""
 
 from eval.truth import link_fragments
 

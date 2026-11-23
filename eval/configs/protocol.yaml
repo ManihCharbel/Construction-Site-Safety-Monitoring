@@ -1,6 +1,6 @@
-# System evaluation protocol, machine-readable (eval/docs/PROTOCOL.md v1.0, 2026-11-21).
+# System evaluation protocol, machine-readable.
 # The harness reads every threshold from here; changing a value after the locked test set is
-# seen is a protocol deviation.
+# seen must be logged.
 
 version: "1.0"
 
@@ -86,7 +86,7 @@ tuning:
   b4_grid:
     ppe_min_box_confidence: [0.1, 0.15, 0.25]
     vote_required_flags: [2, 3, 4]
-  # S2 (v1.8, after the test set had been scored): S with the detector at 800 px and the gate
+  # S2 (added after the test set had been scored): S with the detector at 800 px and the gate
   # minimum at 40 px, both fixed in advance by the user's choice (dev has no required episode on
   # a worker under 150 px), and a missing vest box read as not wearing. CHD confidence and vote
   # tuned on dev with S's grid; replays read the `s2` caches.

@@ -1,4 +1,4 @@
-"""Delivery fault trials (eval/docs/PROTOCOL.md, Section 12) on the laptop: the hub
+"""Delivery fault trials on the laptop: the hub
 (site_server, run by uvicorn in a subprocess) and the node's store-and-forward queue
 (edge_camera/uploader.py).
 
