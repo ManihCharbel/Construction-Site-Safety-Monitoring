@@ -1,4 +1,4 @@
-"""Stage attribution and the vote-independence check (eval/docs/PROTOCOL.md, Section 9).
+"""Stage attribution and the vote-independence check.
 
 For every required episode the proposed system missed, the frames it processed during the
 episode are traced: was the worker detected (IoU 0.5 with the labelled box), passed by the gate,

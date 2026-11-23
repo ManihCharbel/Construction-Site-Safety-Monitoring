@@ -1,4 +1,4 @@
-"""Statistics for the system evaluation (eval/docs/PROTOCOL.md, Section 13). Pure Python, no
+"""Statistics for the system evaluation. Pure Python, no
 SciPy: exact intervals and tests are computed from binomial and Poisson sums, so the node's
 dependency list stays short and every number can be checked by hand."""
 

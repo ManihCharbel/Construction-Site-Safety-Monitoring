@@ -1,4 +1,4 @@
-"""Oracle runs (eval/docs/PROTOCOL.md, Section 9): the proposed system with one stage replaced
+"""Oracle runs: the proposed system with one stage replaced
 by the truth, to measure what that stage costs.
 
 - O1 true people: the detector's person boxes are replaced by the labelled ones (interpolated

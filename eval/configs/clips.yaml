@@ -1,6 +1,6 @@
 # Clips of the system evaluation. `set`: dev (tuning), test (locked) or debug (pipeline checks
 # only, never scored) or unused (dev candidates left unlabelled: dev is the korea_1-2 subset plus
-# korea_1-1 and korea_4-3, protocol v1.1). Paths are relative to the main repo folder; footage is
+# korea_1-1 and korea_4-3). Paths are relative to the main repo folder; footage is
 # not in git.
 clips:
   korea_1-1: {video: footage/internet/korea_1-1.mp4, set: dev, site: korea}
@@ -32,7 +32,7 @@ clips:
   dvids_346859: {video: footage/test_candidates/dvids/dvids_346859.mp4, set: test, site: dvids_seabees_steel}
   dvids_285788: {video: footage/test_candidates/dvids/dvids_285788.mp4, set: test, site: dvids_philippines_footbridge}
   dvids_748555: {video: footage/test_candidates/dvids/dvids_748555.mp4, set: test, site: dvids_guam_medical_facility}
-  # Protocol v1.2 shake-tolerant parts (eval/configs/test_selection_shake.yaml)
+  # Shake-tolerant parts (eval/configs/test_selection_shake.yaml)
   foundation_1-1: {video: footage/internet/foundation_1-1.mp4, set: test, site: foundation_heldout}
   foundation_2-2: {video: footage/internet/foundation_2-2.mp4, set: test, site: foundation_heldout}
   foundation_3-1: {video: footage/internet/foundation_3-1.mp4, set: test, site: foundation_heldout}

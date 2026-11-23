@@ -1,4 +1,4 @@
-"""Score systems against the truth and compare them (eval/docs/PROTOCOL.md, Sections 7 and 13).
+"""Score systems against the truth and compare them.
 
     python -m eval.harness --truth data/system_eval/truth --runs data/system_eval/runs/test \
         --primary S --out data/system_eval/reports/test
@@ -100,7 +100,7 @@ def load_judgements(path: Path) -> dict[float, list[Judged]]:
 class SystemResult:
     name: str
     types: list[str]
-    hours: float  # fixed-shot hours: every event type is scored there (protocol v1.1)
+    hours: float  # fixed-shot hours: every event type is scored there
     episodes: list[Episode]
     matches: dict[str, ClipMatch]
     tta: dict[str, float] = field(default_factory=dict)  # required episode id -> seconds
@@ -111,7 +111,7 @@ class SystemResult:
     sites: dict[str, str] = field(default_factory=dict)
 
     def site(self, clip: str) -> str:
-        """Bootstrap cluster of a clip: its site (protocol v1.2), so parts of one video or
+        """Bootstrap cluster of a clip: its site, so parts of one video or
         clips from one site are resampled together."""
         return self.sites.get(clip) or clip
 

@@ -1,4 +1,4 @@
-"""Second-labeller check (eval/docs/PROTOCOL.md, Section 4.6).
+"""Second-labeller check.
 
 `export`: picks a random 20% of the test samples, stratified by clip (seed 0), copies the
 frames and writes a Label Studio project (config and tasks) with no boxes drawn, so the second

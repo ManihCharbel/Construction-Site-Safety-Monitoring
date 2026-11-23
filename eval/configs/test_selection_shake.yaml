@@ -1,4 +1,4 @@
-# Protocol v1.2 additive pieces (hand-held shake tolerance), chosen on content from raw contact
+# Additive pieces (hand-held shake tolerance), chosen on content from raw contact
 # sheets before any system ran on them. Each becomes its own clip part `<clip>__k`; pieces
 # never overlap shots that were already scored. Foundation clips had no scored shot before.
 parts:
