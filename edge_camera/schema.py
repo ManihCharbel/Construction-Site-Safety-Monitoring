@@ -82,9 +82,27 @@ class Box:
         return self.y2 - self.y1
 
     @property
+    def area(self) -> float:
+        return self.width * self.height
+
+    @property
     def foot_point(self) -> tuple[float, float]:
         """Bottom centre: where a standing person touches the ground (doc 2.5)."""
         return ((self.x1 + self.x2) / 2, self.y2)
+
+    def intersection(self, other: Box) -> Box | None:
+        """The overlapping area, or None when the boxes only touch or do not meet."""
+        x1, y1 = max(self.x1, other.x1), max(self.y1, other.y1)
+        x2, y2 = min(self.x2, other.x2), min(self.y2, other.y2)
+        if x2 <= x1 or y2 <= y1:
+            return None
+        return Box(x1, y1, x2, y2)
+
+    def iou(self, other: Box) -> float:
+        overlap = self.intersection(other)
+        if overlap is None:
+            return 0.0
+        return overlap.area / (self.area + other.area - overlap.area)
 
     def as_list(self) -> list[float]:
         return [self.x1, self.y1, self.x2, self.y2]
@@ -114,6 +132,32 @@ class Detection:
     @property
     def is_person(self) -> bool:
         return self.label == "person"
+
+
+class GateReason(StrEnum):
+    """Why the quality gate did not send a person to the PPE check this frame (doc 2.2)."""
+
+    LOW_CONFIDENCE = "low_confidence"
+    TOO_SMALL = "too_small"
+    OCCLUDED = "occluded"
+    HEAD_NOT_IN_VIEW = "head_not_in_view"
+    # Clear enough to judge, but over the per-frame crop cap; judged in a later frame.
+    DEFERRED = "deferred"
+
+
+@dataclass(frozen=True, slots=True)
+class GateResult:
+    """The gate's decision on one person. `reason` is None when the person is sent to the
+    PPE check. `occlusion` is the share of the box covered by people in front, kept for
+    logging and the coverage metric whatever the decision."""
+
+    detection: Detection
+    occlusion: float
+    reason: GateReason | None = None
+
+    @property
+    def passed(self) -> bool:
+        return self.reason is None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -151,6 +195,36 @@ class ZoneFact:
     zone: str
     machine: Detection | None = None
     distance_m: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    """One judgement fed to the persistence vote (doc 2.4).
+
+    `flagged` is True for a violation (not wearing, or inside a zone) and False for a
+    clear result (wearing, or outside). Hidden and can't-tell results are not checks at
+    all: they add no vote either way. `time` is in seconds on the node's clock.
+    """
+
+    event_type: EventType
+    box: Box
+    flagged: bool
+    time: float
+
+
+@dataclass(frozen=True, slots=True)
+class Confirmation:
+    """A violation the vote has confirmed, for the rules engine. No identity, only a place
+    (D10). Times are in seconds on the node's clock, like `Check.time`."""
+
+    event_type: EventType
+    box: Box
+    first_seen: float
+    confirmed_at: float
+
+    def __post_init__(self) -> None:
+        if self.first_seen > self.confirmed_at:
+            raise SchemaError("first_seen must not be after confirmed_at")
 
 
 @dataclass(frozen=True, slots=True)
