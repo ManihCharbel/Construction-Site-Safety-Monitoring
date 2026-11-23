@@ -1,10 +1,219 @@
-"""Hub API. Event endpoints are added in S0-4b; this is the health check only."""
+"""Offline hub foundation: event reception, delayed clips and an evidence page."""
 
-from fastapi import FastAPI
+from __future__ import annotations
 
-app = FastAPI(title="Site Safety Hub")
+import asyncio
+import json
+import math
+import os
+from contextlib import asynccontextmanager
+from html import escape
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse
+
+from edge_camera.schema import Event
+from site_server.notify import publish_pending
+from site_server.store import Conflict, EventStore
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> FastAPI:
+    root = data_dir or Path(
+        os.environ.get("SITE_SAFETY_DATA", os.environ.get("HUB_DATA_DIR", "data/hub"))
+    )
+    max_bytes = int(os.environ.get("SITE_SAFETY_MAX_FILE_BYTES", str(32 * 1024 * 1024)))
+    store: EventStore | None = None
+
+    def get_store() -> EventStore:
+        nonlocal store
+        if store is None:
+            store = EventStore(root)
+        return store
+
+    async def notify_loop() -> None:
+        while True:
+            await asyncio.to_thread(
+                publish_pending,
+                get_store(),
+                os.environ.get("NTFY_URL", ""),
+                os.environ.get("NTFY_TOPIC", "site-alerts"),
+                os.environ.get(
+                    "SITE_SAFETY_PUBLIC_URL",
+                    os.environ.get("HUB_PUBLIC_URL", "http://hub.local:8000"),
+                ).rstrip("/"),
+            )
+            await asyncio.sleep(10)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        get_store()
+        task = asyncio.create_task(notify_loop()) if notifications else None
+        yield
+        if task:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    app = FastAPI(title="Site Safety Hub", lifespan=lifespan)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    def require_event(event_id: str) -> Event:
+        event = get_store().get(event_id)
+        if event is None:
+            raise HTTPException(404, "event not found")
+        return event
+
+    async def read_file(file: UploadFile) -> bytes:
+        content = bytearray()
+        try:
+            while chunk := await file.read(min(max_bytes + 1, 1024 * 1024)):
+                content.extend(chunk)
+                if len(content) > max_bytes:
+                    raise HTTPException(413, "evidence file too large")
+        finally:
+            await file.close()
+        if not content:
+            raise HTTPException(422, "empty evidence file")
+        return bytes(content)
+
+    @app.post("/events")
+    async def receive(
+        event: Annotated[str, Form()],
+        photos: Annotated[list[UploadFile] | None, File()] = None,
+        first_photo: Annotated[UploadFile | None, File()] = None,
+        clearest_photo: Annotated[UploadFile | None, File()] = None,
+        last_photo: Annotated[UploadFile | None, File()] = None,
+        clip: Annotated[UploadFile | None, File()] = None,
+    ) -> dict:
+        try:
+            parsed = Event.from_dict(json.loads(event))
+            if not all(math.isfinite(value) for value in parsed.box.as_list()):
+                raise ValueError("event box coordinates must be finite")
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        expected = {
+            parsed.evidence.first_photo,
+            parsed.evidence.clearest_photo,
+            parsed.evidence.last_photo,
+        }
+        named = [first_photo, clearest_photo, last_photo]
+        if photos is not None and any(p is not None for p in named):
+            raise HTTPException(422, "use either named photo fields or repeated photos, not both")
+        if photos is None:
+            if any(p is None for p in named):
+                raise HTTPException(422, "upload all three named photo fields")
+            photos = named
+        if len(photos) != 3 or {p.filename for p in photos} != expected:
+            raise HTTPException(422, "upload exactly the three declared photos")
+        contents = {}
+        for photo in photos:
+            content = await read_file(photo)
+            if not content.startswith(b"\xff\xd8\xff"):
+                raise HTTPException(422, "photos must be JPEG")
+            contents[photo.filename] = content
+        clip_content = await read_file(clip) if clip is not None else None
+        if clip_content is not None and (
+            clip.filename != parsed.evidence.clip
+            or len(clip_content) < 12
+            or clip_content[4:8] != b"ftyp"
+        ):
+            raise HTTPException(422, "clip must match the declared MP4")
+        try:
+            created = get_store().save(parsed, contents)
+            if clip_content is not None:
+                get_store().save_clip(parsed, clip_content)
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {
+            "event_id": parsed.event_id,
+            "created": created,
+            "status": "created" if created else "duplicate",
+        }
+
+    @app.get("/events/{event_id}/metadata")
+    def event_json(event_id: str) -> dict:
+        event = require_event(event_id)
+        return {
+            "event": event.to_dict(),
+            "clip_pending": not (root / event.event_id / event.evidence.clip).exists(),
+        }
+
+    @app.put("/events/{event_id}/clip")
+    async def upload_clip(event_id: str, file: Annotated[UploadFile, File()]) -> dict:
+        event = require_event(event_id)
+        if file.filename != event.evidence.clip:
+            raise HTTPException(422, "clip filename differs from event")
+        content = await read_file(file)
+        if len(content) < 12 or content[4:8] != b"ftyp":
+            raise HTTPException(422, "clip must be MP4")
+        try:
+            get_store().save_clip(event, content)
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"event_id": event_id, "clip_pending": False}
+
+    @app.post("/events/{event_id}/clip")
+    async def legacy_clip(event_id: str, clip: Annotated[UploadFile, File()]) -> dict:
+        return await upload_clip(event_id, clip)
+
+    @app.get("/events/{event_id}/files/{filename}")
+    def evidence_file(event_id: str, filename: str) -> FileResponse:
+        event = require_event(event_id)
+        if filename not in event.evidence.as_dict().values():
+            raise HTTPException(404, "evidence not declared")
+        path = root / event.event_id / filename
+        if not path.is_file():
+            raise HTTPException(404, "evidence pending")
+        media_type = "video/mp4" if filename == event.evidence.clip else "image/jpeg"
+        return FileResponse(
+            path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"}
+        )
+
+    @app.get("/events/{event_id}/view", response_class=HTMLResponse)
+    def view(event_id: str) -> str:
+        event = require_event(event_id)
+        demo = event.camera_id.startswith("demo-")
+        title = ("DEMO ONLY: " if demo else "") + event.type.value.replace("_", " ").title()
+        tier = "PPE not evaluated" if demo else event.severity.value.upper()
+        prefix = f"/events/{escape(event.event_id)}/files/"
+        photos = "".join(
+            f'<img alt="{role}" src="{prefix}{escape(name)}">'
+            for role, name in event.evidence.as_dict().items()
+            if role != "clip"
+        )
+        clip = (
+            (
+                f'<video controls preload="metadata" src="{prefix}{escape(event.evidence.clip)}">'
+                "</video>"
+            )
+            if (root / event.event_id / event.evidence.clip).is_file()
+            else ("<p>Video pending. Reload after the upload arrives.</p>")
+        )
+        return f"""<!doctype html><html lang="en"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Safety event</title><style>
+        body{{font:18px system-ui;max-width:900px;margin:20px auto;padding:0 16px}}
+        img,video{{width:100%;height:auto;margin:8px 0}} </style>
+        <h1>{escape(title)}</h1>
+        <p>{escape(tier)} · Camera {escape(event.camera_id)}</p>
+        <p>{escape(event.confirmed_at.isoformat())} · Zone: {escape(event.zone or "—")}</p>
+        <p>Officer review required. Demonstration media is marked DEMO.</p>{photos}{clip}</html>"""
+
+    @app.get("/events/{event_id}", response_model=None)
+    def compatible_event(event_id: str, request: Request) -> dict | HTMLResponse:
+        # Existing phone links open this URL; programmatic clients retain JSON.
+        if "text/html" in request.headers.get("accept", "").lower():
+            return HTMLResponse(view(event_id))
+        return event_json(event_id)
+
+    return app
+
+
+app = create_app()

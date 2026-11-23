@@ -2,9 +2,27 @@
 
 Offline safety monitoring for construction sites on Raspberry Pi 5 camera nodes. Course project for EECE 490/690 (Path A).
 
-Each node runs one camera and the whole pipeline on its own CPU: a fine-tuned YOLO26n detector finds people and construction machines, a PPE detector checks helmets and vests on person crops, and a geometric layer checks restricted zones and danger zones around active machines. A confirmed violation becomes an event with three highlighted photos and a short clip, pushed over local Wi-Fi to a web app on the safety officer's phone. No internet, no server room, no tracking, no face recognition.
+Each node runs one camera and the whole pipeline on its own CPU: the selected fine-tuned YOLOE-26n detector finds people and construction machines, a PPE detector checks helmets and vests on person crops, and a geometric layer checks restricted zones and danger zones around active machines. A confirmed violation becomes an event with three highlighted photos and a short clip, pushed over local Wi-Fi to a web app on the safety officer's phone. No internet, no server room, no tracking, no face recognition.
 
-Status: Stage 0 (foundations). See `docs/PLAN.md`.
+The foundation and geometry layer are available for review. Geometry includes
+camera calibration, restricted polygons, machine activity and danger zones.
+The recorded-video replay path and synthetic scenarios have automated checks.
+See [the geometry guide](docs/geometry.md) for commands.
+
+Field acceptance is pending. The project plan calls for distance errors within
+one metre on three tuning clips and a visual machine activity check on five.
+The team's shared Drive holds approved clips and detector weights. Calibration
+also needs independently known distances for each scene. See [the project plan](docs/PLAN.md)
+and [the footage rules](CONTRIBUTING.md#data-weights-and-footage).
+
+The pre-PPE software foundation is described in `docs/foundation.md`: recorded-video
+detection, an explicit stand-in evidence demo, the local event hub and upload queue,
+Docker setup, detector export checks and the unchanged PPE integration boundary.
+Real-model export parity, Pi measurements and Android/offline delivery still need
+their acceptance checks; this is not a claim of a completed monitoring system.
+
+See `docs/next-tasks.md` for the added components, audit fixes and independent
+tasks available while the PPE module is developed.
 
 ## Documents
 
@@ -28,6 +46,10 @@ docs/
 ```
 
 ## Quick start
+
+Install system FFmpeg with the `libx264` encoder before media tests or the evidence
+demo; `docs/foundation.md` covers setup and `FFMPEG_BINARY`. Detection-only mode
+does not need an encoder.
 
 ```bash
 python -m venv .venv

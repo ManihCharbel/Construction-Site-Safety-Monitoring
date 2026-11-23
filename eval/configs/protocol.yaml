@@ -1,0 +1,123 @@
+# System evaluation protocol, machine-readable.
+# The harness reads every threshold from here; changing a value after the locked test set is
+# seen must be logged.
+
+version: "1.0"
+
+event_types: [no_helmet, no_vest, in_restricted_zone, in_machine_danger_zone]
+ppe_types: [no_helmet, no_vest]
+
+shots:
+  min_scored_seconds: 10.0      # only fixed-view shots at least this long are scored
+
+sampling:
+  processed_fps: 5.0            # the node's target rate; truth samples sit on processed frames
+  every_processed: 5            # one truth sample per 5 processed frames: 1 per second
+  every_processed_sparse: 25    # 1 per 5 s, for clips listed below (dev only)
+  sparse_clips: [korea_1-2]
+
+episodes:
+  bridge_gap_seconds: 3.0       # cant_tell or missing samples up to this gap do not break a run
+  min_duration_seconds: 2.0     # required episodes last at least this long
+  min_flagged_samples: 2
+  min_judgeable_flagged: 2      # PPE types only
+  link_gap_seconds: 3.0         # v1.3: a track fragment starting this soon after another ends,
+  link_min_iou: 0.3             # at the same place (IoU or centre inside), is the same worker
+
+matching:
+  before_seconds: 2.0           # an alert may precede the labelled start by this much
+  after_seconds: 10.0           # and follow the labelled end by this much
+  min_iou: 0.3                  # or the centre of either box inside the other
+  no_person_iou: 0.1            # false-alarm cause: overlaps no truth person
+
+coverage:
+  window_seconds: 1.0           # a judgement within this time of the sample counts
+  match_iou: 0.5
+
+time_to_alert:
+  recall_within_seconds: [5, 10, 30]
+
+slices:
+  height_bins_px: [80, 150, 300]   # native-resolution worker height
+  crowd_min_people: 5
+  min_episodes_for_rates: 10
+
+statistics:
+  alpha: 0.05
+  bootstrap_resamples: 10000
+  bootstrap_seed: 0
+  correction: holm
+
+tuning:
+  # v1.4: the setting with the most (dev hits - dev false alarms) is chosen; a missed violation
+  # and a false alarm weigh the same (D21). Ties: higher recall, higher vote, higher confidence.
+  selection: hits_minus_false_alarms
+  # Sensitivity only (v1.0 rule, and v1.0 rule with a recall floor):
+  recall_floor_fraction: 0.5
+  # Line-up (v1.5): S runs the Construction-Hazard-Detection model on
+  # the gated crops; B2 runs SH17 YOLOv9t on the whole frame.
+  s_ppe_model: chd
+  b2_ppe_model: sh17_v9t
+  s_grid:
+    ppe_min_box_confidence: [0.25, 0.35, 0.5]
+    vote_required_flags: [2, 3, 4]
+  b1_grid:
+    lo: [0.02, 0.05, 0.10]
+    hi: [0.15, 0.25, 0.35]
+    vote_required_flags: [2, 3, 4]
+  b2_grid:
+    ppe_min_box_confidence: [0.25, 0.35, 0.5]
+    vote_required_flags: [2, 3, 4]
+  # B3 (added after the test set had been scored): zero-shot YOLOE-26n with text prompts on the
+  # gated crops. Same budget (3 x 3); the confidences span its dev score range (helmet median
+  # 0.14, head 0.10, vest 0.07 on dev crops), since prompt scores run far below trained models'.
+  b3_ppe_model: yoloe26n_zs
+  b3_grid:
+    ppe_min_box_confidence: [0.1, 0.15, 0.25]
+    vote_required_flags: [2, 3, 4]
+  # B4 (added after the test set had been scored): zero-shot YOLOE-26s with the same prompts on
+  # the whole frame at 640 px, no cascade. Same budget; its dev full-frame scores sit in B3's
+  # range (helmet median 0.17, head 0.10, vest 0.08), so it gets B3's confidences.
+  b4_ppe_model: yoloe26s_zs
+  b4_grid:
+    ppe_min_box_confidence: [0.1, 0.15, 0.25]
+    vote_required_flags: [2, 3, 4]
+  # S2 (added after the test set had been scored): S with the detector at 800 px and the gate
+  # minimum at 40 px, both fixed in advance by the user's choice (dev has no required episode on
+  # a worker under 150 px), and a missing vest box read as not wearing. CHD confidence and vote
+  # tuned on dev with S's grid; replays read the `s2` caches.
+  s2:
+    detector: weights/detector/export/yoloe26n_v2_800.onnx
+    input_size: 800
+    gate_min_height: 40
+    missing_vest_means_not_wearing: true
+    ppe_model: chd
+    cache_tag: s2
+    grid:
+      ppe_min_box_confidence: [0.25, 0.35, 0.5]
+      vote_required_flags: [2, 3, 4]
+
+agreement:
+  box_iou: 0.5
+  min_helmet_kappa: 0.6
+  episode_time_tolerance_seconds: 2.0
+
+cpu:
+  pinned_cpus: 4
+  threads: 4
+  min_timed_frames: 300
+  pi5_yolo26n_ncnn_ms: 67.0     # published Pi 5 CPU time for YOLO26n at 640 px with NCNN
+
+calibration:
+  max_leave_one_out_m: 1.0
+  perturbation_px: 5.0
+  perturbation_trials: 100
+
+module_checks:
+  min_parked_samples: 20
+  gate_rotation_max_gap_seconds: 2.0
+  camera_health_max_delay_seconds: 30.0
+
+delivery:
+  trials_per_fault: 20
+  hub_down_seconds: 120

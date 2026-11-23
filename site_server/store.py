@@ -1,0 +1,100 @@
+"""SQLite metadata plus immutable evidence files; retries are idempotent."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from edge_camera.schema import Event
+
+
+class Conflict(ValueError):
+    pass
+
+
+class EventStore:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        root.mkdir(parents=True, exist_ok=True)
+        with self.connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("""CREATE TABLE IF NOT EXISTS events (
+                id TEXT PRIMARY KEY, payload TEXT NOT NULL,
+                notified INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'new')""")
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        db = sqlite3.connect(self.root / "events.sqlite", timeout=30)
+        db.row_factory = sqlite3.Row
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def get(self, event_id: str) -> Event | None:
+        with self.connect() as db:
+            row = db.execute("SELECT payload FROM events WHERE id=?", (event_id,)).fetchone()
+        return Event.from_dict(json.loads(row[0])) if row else None
+
+    def save(self, event: Event, photos: dict[str, bytes]) -> bool:
+        expected = {
+            event.evidence.first_photo,
+            event.evidence.clearest_photo,
+            event.evidence.last_photo,
+        }
+        if set(photos) != expected:
+            raise ValueError("store requires exactly the event's three declared photos")
+        payload = json.dumps(event.to_dict(), sort_keys=True)
+        folder = self.root / event.event_id
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            previous = db.execute(
+                "SELECT payload FROM events WHERE id=?", (event.event_id,)
+            ).fetchone()
+            if previous and previous[0] != payload:
+                raise Conflict("event ID already belongs to different metadata")
+            folder.mkdir(exist_ok=True)
+            for name, content in photos.items():
+                self._file(folder / name, content)
+            if previous:
+                return False
+            db.execute("INSERT INTO events(id,payload) VALUES (?,?)", (event.event_id, payload))
+        return True
+
+    @staticmethod
+    def _file(path: Path, content: bytes) -> None:
+        if path.exists():
+            if path.read_bytes() != content:
+                raise Conflict("evidence name already has different content")
+            return
+        descriptor, name = tempfile.mkstemp(prefix=".upload-", dir=path.parent)
+        temporary = Path(name)
+        try:
+            with os.fdopen(descriptor, "wb") as out:
+                out.write(content)
+                out.flush()
+                os.fsync(out.fileno())
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def save_clip(self, event: Event, content: bytes) -> None:
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._file(self.root / event.event_id / event.evidence.clip, content)
+
+    def pending_notifications(self) -> list[Event]:
+        with self.connect() as db:
+            rows = db.execute("SELECT payload FROM events WHERE notified=0").fetchall()
+        return [Event.from_dict(json.loads(row[0])) for row in rows]
+
+    def notified(self, event_id: str) -> None:
+        with self.connect() as db:
+            db.execute("UPDATE events SET notified=1 WHERE id=?", (event_id,))

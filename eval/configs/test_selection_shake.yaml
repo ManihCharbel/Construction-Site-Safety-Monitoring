@@ -1,0 +1,17 @@
+# Additive pieces (hand-held shake tolerance), chosen on content from raw contact
+# sheets before any system ran on them. Each becomes its own clip part `<clip>__k`; pieces
+# never overlap shots that were already scored. Foundation clips had no scored shot before.
+parts:
+  foundation_1-1: {parent: foundation_1-1, video: footage/internet/foundation_1-1.mp4, site: foundation_heldout, pieces: [k1]}
+  foundation_2-2: {parent: foundation_2-2, video: footage/internet/foundation_2-2.mp4, site: foundation_heldout, pieces: [k1]}
+  foundation_3-1: {parent: foundation_3-1, video: footage/internet/foundation_3-1.mp4, site: foundation_heldout, pieces: [k1]}
+  dvids_1009832__k: {parent: dvids_1009832, site: dvids_baltops_ramp, pieces: [k1, k2]}
+  dvids_1030540__k: {parent: dvids_1030540, site: dvids_montgomery_locks, pieces: [k2, k3, k4, k5, k6, k7, k10, k12]}
+  dvids_346859__k: {parent: dvids_346859, site: dvids_seabees_steel, pieces: [k1]}
+  dvids_559545__k: {parent: dvids_559545, site: dvids_wall_prototypes, pieces: [k1, k2, k3]}
+  dvids_716100__k: {parent: dvids_716100, site: dvids_border_barrier, pieces: [k1, k2, k3]}
+  dvids_748555__k: {parent: dvids_748555, site: dvids_guam_medical_facility, pieces: [k1, k2]}
+  dvids_860041__k: {parent: dvids_860041, site: dvids_fort_eustis, pieces: [k1, k2]}
+  dvids_870824__k: {parent: dvids_870824, site: dvids_jber_runway, pieces: [k1, k2]}
+  dvids_913371__k: {parent: dvids_913371, site: dvids_winter_pioneer, pieces: [k1]}
+  dvids_958263__k: {parent: dvids_958263, site: dvids_bear_creek_debris, pieces: [k1]}
