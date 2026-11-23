@@ -1,0 +1,99 @@
+# Evaluation results
+
+## PPE candidates on Construction-PPE (S2-1)
+
+Every candidate judged the same workers with the node's own crop and rule (`edge_camera/ppe.py`), at the settings in `configs/default.yaml`: crops padded by 15%, 256 px, PPE boxes counted from confidence 0.5. Scored by `eval/ppe_candidates.py`; the weights and sources are listed in `eval/ppe_candidates.yaml`.
+
+**Data.** Construction-PPE (Ultralytics, AGPL-3.0), only the 1,026 photos kept by the cleaning, so no rotated copies or near-duplicates. Each hand-labelled `Person` box is a worker. Its truth comes from the same labels: a `helmet` or `no_helmet` box inside the worker gives the helmet state, a `vest` or `none` box the vest state. Workers with neither, or with both, are not scored on that item. 26 workers shorter than the gate's 80 px were skipped; 1,708 remain. No PPE model is trained on these photos (D9), and none of the candidates was trained on them.
+
+**Scores.** "Not wearing" is the class that raises an alarm. Precision is the share of "not wearing" answers that are right. Recall is the share of workers really not wearing the item that are flagged. Can't tell counts as a miss, never as a false alarm. "Wearing confirmed" is the share of workers wearing the item that the rule confirms as wearing.
+
+### Test split (100 photos)
+
+| Candidate | Item | Workers (not wearing) | Precision | Recall | F1 | Can't tell | Wearing confirmed |
+|---|---|---|---|---|---|---|---|
+| Vinayakmane47 (YOLOv8l) | helmet | 147 (36) | 100% | 67% | 0.80 | 12% | 94% |
+| Vinayakmane47 (YOLOv8l) | vest | 148 (42) | 87% | 62% | 0.72 | 21% | 82% |
+| keremberke (YOLOv8n) | helmet | 147 (36) | 100% | 28% | 0.43 | 22% | 91% |
+| SH17 YOLOv9t | helmet | 147 (36) | 70% | 86% | 0.78 | 33% | 49% |
+| SH17 YOLOv9t | vest, missing = not wearing | 148 (42) | 62% | 100% | 0.76 | 20% | 48% |
+| SH17 YOLOv10n | helmet | 147 (36) | 59% | 92% | 0.72 | 20% | 55% |
+| SH17 YOLOv10n | vest, missing = not wearing | 148 (42) | 58% | 95% | 0.72 | 16% | 52% |
+| SH17 YOLOv8n | helmet | 147 (36) | 70% | 86% | 0.78 | 27% | 58% |
+| SH17 YOLOv8n | vest, missing = not wearing | 148 (42) | 58% | 98% | 0.73 | 18% | 47% |
+| SH17 YOLOv8s | helmet | 147 (36) | 79% | 83% | 0.81 | 29% | 59% |
+| SH17 YOLOv8s | vest, missing = not wearing | 148 (42) | 48% | 98% | 0.64 | 15% | 38% |
+
+### All kept photos (train, valid and test)
+
+| Candidate | Item | Workers (not wearing) | Precision | Recall | F1 | Can't tell | Wearing confirmed |
+|---|---|---|---|---|---|---|---|
+| Vinayakmane47 (YOLOv8l) | helmet | 1,463 (415) | 95% | 45% | 0.61 | 19% | 92% |
+| Vinayakmane47 (YOLOv8l) | vest | 1,454 (503) | 83% | 66% | 0.74 | 17% | 82% |
+| keremberke (YOLOv8n) | helmet | 1,463 (415) | 97% | 23% | 0.38 | 28% | 87% |
+| SH17 YOLOv9t | helmet | 1,463 (415) | 72% | 84% | 0.78 | 27% | 56% |
+| SH17 YOLOv9t | vest, missing = not wearing | 1,454 (503) | 68% | 96% | 0.80 | 21% | 45% |
+| SH17 YOLOv10n | helmet | 1,463 (415) | 67% | 85% | 0.75 | 22% | 57% |
+| SH17 YOLOv10n | vest, missing = not wearing | 1,454 (503) | 68% | 95% | 0.79 | 17% | 54% |
+| SH17 YOLOv8n | helmet | 1,463 (415) | 71% | 84% | 0.77 | 27% | 54% |
+| SH17 YOLOv8n | vest, missing = not wearing | 1,454 (503) | 68% | 96% | 0.80 | 20% | 48% |
+| SH17 YOLOv8s | helmet | 1,463 (415) | 71% | 85% | 0.78 | 22% | 61% |
+| SH17 YOLOv8s | vest, missing = not wearing | 1,454 (503) | 59% | 96% | 0.73 | 14% | 45% |
+
+SH17 has no "no vest" class. With a missing vest read as can't tell (`ppe.missing_vest_means_not_wearing: false`), it never flags a vest: F1 0 for every SH17 model, with 63 to 73% of the test workers left as can't tell. The rows above use the other setting: a person the PPE model sees with no vest box counts as not wearing. keremberke detects helmets only.
+
+### What was tuned, and on what
+
+At first SH17's helmet precision was about 50%. It boxes a head wearing a helmet as `head` too, and often finds the helmet itself only weakly, so the rule read many helmeted heads as bare. The rule now lets even a weak helmet or vest box (confidence 0.1, `ppe.weak_box_confidence`) block an alarm that rests on something missing: a bare head, or a missing vest. That worker becomes can't tell instead. The value, together with a check of `min_box_confidence` between 0.25 and 0.5, was chosen on the train and valid photos only. The test split was scored once, afterwards. Vinayakmane47 and keremberke have explicit "not wearing" classes, so this setting does not change their scores.
+
+### Reading the results
+
+- **Speed rules out the largest model.** Vinayakmane47's published model is a YOLOv8l: 43.6 M parameters, 1.4 s for a batch of 8 crops on the laptop, about 17 times slower than a nano model (`docs/benchmarks.md`, S0-8). It has the best precision, but it does not fit the Pi's budget.
+- **SH17 nano models are the ones that fit.** YOLOv9t is the smallest (2.0 M, 84 ms per batch on the laptop) and scores like YOLOv8n and like Vinayakmane47 on helmets. YOLOv8s is slightly better on helmets and worse on vests, at about 3.5 times the time.
+- **SH17's alarms are right about 70% of the time per crop.** The persistence vote (3 of 5 checks at the same place, D10) is there to remove single-crop errors. It only helps if those errors are not stuck on the same worker, which the video checks have to show.
+- **SH17 confirms "wearing" for about half of the workers who wear the item.** The rest are can't tell, which raises nothing and waits for a better view. On video this lowers coverage, not safety.
+
+### Still to do
+
+- The visual check on worker crops from the `tune` videos (S2-1), including any helmets worn over head coverings. If the videos have none, that goes in as a limitation.
+- Speed on the Pi (S1-8). The laptop times rank the candidates but are not the Pi's.
+- O8 closes in S1-8 with both, and goes in `docs/decisions.md`.
+
+## Geometry tuning footage review
+
+The permission-marked tuning clips in the shared project Drive were accessible
+for this review. The held-out Foundation clips were excluded. The team’s
+YOLOE-26n v2 ONNX export loaded with its SHA-256 manifest. The export folder
+also contains a separate, existing ONNX parity report that passed on 20 images
+at an IoU threshold of 0.90. This review did not rerun that parity experiment.
+
+### S3-3 machine activity
+
+I ran the detector and frame differencing at 5 processed frames per second
+using the repository defaults. I visually checked machine boxes and activity
+flags on frames sampled every two seconds. The counts below are box observations
+across frames. A single machine can appear in many observations.
+
+| Clip | Processed frames | Machine boxes | Active flags | Visual observations |
+| --- | ---: | ---: | ---: | --- |
+| `korea_4-4` | 49 | 59 | 58 | The excavator changes position. Some frames also flag the yellow lifting gear, with detector class errors. |
+| `korea_3-2` | 118 | 73 | 72 | The excavator moves around the trench. The model misses it at about 2 s and labels it as a grader at about 4 s. The later scene cut breaks the fixed-view assumption. |
+| `korea_4-3` | 102 | 133 | 132 | Lifting motion is visible. The model also flags the suspended excavator, whose box bottom is off the ground plane. The framing changes between shots. |
+| `korea_6-5` | 107 | 13 | 13 | No machine box is present in most sampled views of the load and truck bed. A crane box is flagged near 20 s. This clip lacks a reliable parked-machine control. |
+| `korea_2-1` | 170 | 167 | 167 | There is visible excavator motion near the slab. Some views misclassify it as a wheel loader, and the framing changes during the clip. |
+| **Total** | **546** | **445** | **442** | |
+
+The high flag rate does not establish accuracy. Frame differencing reports
+recent pixel changes inside the current detection box. Camera motion, edits,
+workers crossing a box, and machine misclassification can affect the result.
+Synthetic tests verify that a stationary box stays quiet when the view stays
+fixed. A real fixed-view parked-machine control remains outstanding.
+
+### S3-1, S3-2 and S3-4 field acceptance
+
+The accessible footage did not include independent scene measurements.
+Several reviewed shots pan, cut, or include suspended equipment. I did not
+assign metre distances to those shots or count them toward the three-clip
+calibration requirement. Real-footage restricted-zone and machine-danger
+acceptance remain pending. The synthetic recorded-video test covers entry and
+exit, activity and operator exclusion.
