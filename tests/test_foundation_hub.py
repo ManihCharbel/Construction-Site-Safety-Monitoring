@@ -1,4 +1,6 @@
+import importlib
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -132,6 +134,42 @@ def test_officer_review_persists_and_history_filters(tmp_path, event_data):
             assert "No matching events" in response.text
         assert client.post(f"{path}/review", data={"decision": "confirmed"}).status_code == 200
         assert "Review status: Confirmed" in client.get(f"{path}/view").text
+
+
+def test_dashboard_groups_alerts_and_keeps_demo_out_of_trend(tmp_path, event_data, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 10, 27, 11, tzinfo=UTC)
+
+    monkeypatch.setattr(importlib.import_module("site_server.app"), "datetime", Clock)
+    with TestClient(create_app(tmp_path, notifications=False)) as client:
+        for event_id, camera, kind, confirmed in (
+            ("today-1", "cam1", "no_helmet", "2026-10-27T10:00:00+00:00"),
+            ("today-2", "cam1", "no_helmet", "2026-10-27T10:59:00+00:00"),
+            ("yesterday", "cam2", "no_vest", "2026-10-26T10:00:00+00:00"),
+            ("later-yesterday", "cam3", "no_vest", "2026-10-26T12:00:00+00:00"),
+            ("demo-today", "demo-cam1", "no_helmet", "2026-10-27T10:30:00+00:00"),
+        ):
+            event = {
+                **event_data,
+                "event_id": event_id,
+                "camera_id": camera,
+                "type": kind,
+                "first_seen": confirmed,
+                "confirmed_at": confirmed,
+                "last_seen": confirmed,
+            }
+            assert send(client, event).status_code == 200
+        response = client.get("/dashboard")
+        assert response.status_code == 200
+        assert "Higher. 2 on 2026-10-27 so far and 1 on 2026-10-26" in response.text
+        assert "<td>cam1</td><td>No Helmet</td><td>2</td>" in response.text
+        assert "<td>cam2</td><td>No Vest</td><td>1</td>" in response.text
+        alerts, demo = response.text.split("<h2>Demonstration alerts</h2>")
+        assert "demo-cam1" not in alerts and "demo-cam1" in demo
+        assert "cam3" not in alerts
+        assert "Node status unavailable" in response.text
 
 
 def test_demo_page_cannot_be_mistaken_for_ppe_inference(tmp_path, event_data):

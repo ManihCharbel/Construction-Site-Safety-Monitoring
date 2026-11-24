@@ -75,6 +75,7 @@ def history_page(
     label{{display:grid;gap:.25rem}}input,select,button{{font:inherit;min-width:0;padding:.5rem}}
     li{{padding:.6rem 0}}nav a{{margin-right:1rem}}
     </style>
+    <nav><a href="/dashboard">Safety dashboard</a></nav>
     <h1>Safety event history</h1>
     <form method="get" action="/history">
       <label>Camera<input name="camera" value="{escape(camera)}"></label>
