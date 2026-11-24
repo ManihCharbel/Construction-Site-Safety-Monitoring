@@ -99,12 +99,10 @@ def main(argv: list[str] | None = None) -> int:
             input_name = net.input_names()[0]
             output_name = net.output_names()[0]
             with net.create_extractor() as extractor:
-                extractor.input(
-                    input_name,
-                    ncnn.Mat(
-                        np.zeros((3, args.input_size, args.input_size), dtype=np.float32)
-                    ).clone(),
-                )
+                # NCNN wraps the NumPy buffer. Keep it alive until the clone has copied it.
+                tensor = np.zeros((3, args.input_size, args.input_size), dtype=np.float32)
+                if extractor.input(input_name, ncnn.Mat(tensor).clone()):
+                    raise ValueError("NCNN export smoke inference could not accept the input")
                 code, output = extractor.extract(output_name)
                 if code:
                     raise ValueError("NCNN export smoke inference failed")
