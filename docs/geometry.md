@@ -78,6 +78,19 @@ the bottom of the frame uses its lowest visible row, so the machine keeps its
 danger zone; a person cut off there has no visible feet and is not placed.
 Polygon boundaries count as occupied.
 
+### Confirmed alerts from recorded video
+
+Add `--geometry-events` to the recorded run with `--camera-geometry` to apply
+the shared persistence vote and event rules to zone facts. The run writes
+three highlighted photos and an H.264 clip per confirmed event, with encode
+time and event IDs in `run.json`. The last-seen photo is the latest
+confirming observation within the clip window. Only frames with an associated
+confirmation are marked in the clip. For delivery, add `--upload` and provide
+the recording's capture start time in ISO 8601 with a time zone via
+`--start-at`. The existing local queue sends the photos first and then the
+clip. Keep evidence inside the officer's private local storage. This recorded
+mode evaluates geometry only.
+
 A person is treated as a machine's operator, and skipped, when their box lies
 inside the box of a machine with a danger radius by the configured fraction
 and their feet are at least `geometry.operator_foot_band` of the machine's
