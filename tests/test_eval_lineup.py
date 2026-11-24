@@ -82,7 +82,8 @@ def test_b4_runs_the_prompted_model_on_the_whole_frame(monkeypatch):
     assert all(x.missing_vest_means_not_wearing for x in b4)
 
 
-def test_s2_is_s_with_its_fixed_small_worker_settings():
+def test_s2_is_s_with_its_fixed_small_worker_settings(monkeypatch):
+    monkeypatch.setattr(run_system, "no_vest_class", lambda model: model == "chd")
     s2_cfg = PROTOCOL["tuning"]["s2"]
     s2 = run_system.grid_specs("S2", PROTOCOL)
     assert len(s2) == 9 and {x.kind for x in s2} == {"S"}
