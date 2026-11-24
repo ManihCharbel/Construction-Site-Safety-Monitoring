@@ -56,14 +56,17 @@ pieces, frozen system settings, and the scorer. The primary results need
 event recall with a Wilson interval, false alarms per camera-hour, median and
 p95 time to alert, and coverage. Keep the original locked and extended
 comparisons separate. The S2 variant was added after the initial test-set
-scoring. Identify it as a later variant when reporting results.
+scoring. Identify it as a later variant when reporting results and preserve
+the provenance of the `s2` replay cache built at 800 px.
 [Evaluation protocol](../eval/configs/protocol.yaml)
 [Frozen systems](../eval/configs/systems.yaml)
 
 The final evaluation artifact set needs clip truth, the saved test replays
 for the systems being compared, and the independent review result. The
-available Drive footage labels under `datasets/labels/video_truth/` belong
-to detector development. The project plan calls for at least 50 violation
+locked-input check on the accessible checkout found none of the 18 primary
+truth files or six comparison-run metadata files. The available Drive labels
+under `datasets/labels/video_truth/` belong to detector development.
+The project plan calls for at least 50 violation
 events and a second team member checking 20% with at least 90% agreement on
 the checked events. The blind frame-label script reports box matching and
 attribute agreement. Record the episode-level type and interval agreement
