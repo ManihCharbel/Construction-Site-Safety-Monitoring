@@ -18,8 +18,8 @@ and [the footage rules](CONTRIBUTING.md#data-weights-and-footage).
 The pre-PPE software foundation is described in `docs/foundation.md`: recorded-video
 detection, an explicit stand-in evidence demo, the local event hub and upload queue,
 Docker setup, detector export checks and the unchanged PPE integration boundary.
-Real-model export parity, Pi measurements and Android/offline delivery still need
-their acceptance checks; this is not a claim of a completed monitoring system.
+The [non-deployment verification report](docs/REPORT.md) records the detector
+export checks, geometry evidence and remaining evaluation inputs.
 
 See `docs/next-tasks.md` for the added components, audit fixes and independent
 tasks available while the PPE module is developed.
