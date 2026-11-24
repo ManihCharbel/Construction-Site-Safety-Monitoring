@@ -31,8 +31,18 @@ manifests. The two runtimes matched all 31 detections at IoU 0.90 on 16
 frame positions re-decoded from the archived list. Four positions came from
 `korea_1-2`, which was unavailable for this rerun. This comparison measures
 agreement between exports on the available development frames. The
-archived PyTorch run supplies the 20-image reference comparison. The
-current 800 px S2 export needs its own parity evidence.
+archived PyTorch run supplies the 20-image reference comparison.
+
+Fresh 800 px ONNX and NCNN exports from the shared v2 checkpoint each matched
+all 45 PyTorch detections at IoU 0.90, with zero missing or extra detections
+across 20 development images. The set uses the 16 available archived frame
+positions and four additional positions selected before running the 800 px
+models. Retaining the NumPy buffer until NCNN copied it fixed a crash in the
+export smoke check. The patched exporter and parity check passed on Windows.
+The NCNN model also passed in the Linux runtime. The local bundle contains
+the two models, their checksum
+manifests, and both parity reports. These fresh exports have their own
+provenance alongside the original frozen-test run artifacts.
 
 ## Geometry (S3-1 to S3-4)
 
