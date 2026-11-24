@@ -1,0 +1,37 @@
+services:
+  node:
+    image: site-safety-node:local
+    build:
+      context: .
+      dockerfile: edge_camera/Dockerfile
+    # Use 'docker compose ... run --rm node' for a finite recorded-video job.
+    network_mode: none
+    volumes:
+      - type: bind
+        source: ./weights
+        target: /app/weights
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./configs
+        target: /app/configs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NODE_VIDEO_DIR:-./footage}
+        target: /footage
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data/docker-output
+        target: /data
+    command:
+      - --config
+      - configs/${NODE_CONFIG:-default.yaml}
+      - --video
+      - /footage/${NODE_VIDEO:-input.mp4}
+      - --output
+      - /data/evidence
