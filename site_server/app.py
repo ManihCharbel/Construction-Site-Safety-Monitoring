@@ -7,7 +7,7 @@ import json
 import math
 import os
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from html import escape
 from pathlib import Path
 from typing import Annotated, Literal
@@ -16,6 +16,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from edge_camera.schema import Event, EventType
+from site_server.dashboard import dashboard_page
 from site_server.notify import publish_pending
 from site_server.officer import (
     PAGE_SIZE,
@@ -94,6 +95,16 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
             offset=(page - 1) * PAGE_SIZE,
         )
         return history_page(rows, camera, event_type or None, day or None, status, page)
+
+    @app.get("/dashboard", response_class=HTMLResponse)
+    def dashboard() -> str:
+        now = datetime.now(UTC)
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        previous = timedelta(days=1)
+        store = get_store()
+        rows = store.dashboard_counts(midnight, now)
+        rows += store.dashboard_counts(midnight - previous, now - previous)
+        return dashboard_page(rows, now.date())
 
     def require_event(event_id: str) -> Event:
         event = get_store().get(event_id)

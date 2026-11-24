@@ -8,7 +8,7 @@ import sqlite3
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from edge_camera.schema import Event, EventType
@@ -85,6 +85,21 @@ class EventStore:
                 (*values, limit, offset),
             ).fetchall()
         return [(Event.from_dict(json.loads(row[0])), row[1]) for row in rows]
+
+    def dashboard_counts(self, start: datetime, end: datetime) -> list[tuple[str, str, str, int]]:
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT json_extract(payload, '$.camera_id') AS camera,
+                          json_extract(payload, '$.type') AS kind,
+                          date(json_extract(payload, '$.confirmed_at')) AS day,
+                          count(*) AS total
+                   FROM events
+                   WHERE julianday(json_extract(payload, '$.confirmed_at')) >= julianday(?)
+                     AND julianday(json_extract(payload, '$.confirmed_at')) < julianday(?)
+                   GROUP BY day, camera, kind ORDER BY day DESC, camera, kind""",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [(row["camera"], row["kind"], row["day"], row["total"]) for row in rows]
 
     def save(self, event: Event, photos: dict[str, bytes]) -> bool:
         expected = {
