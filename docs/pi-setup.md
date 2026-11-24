@@ -36,9 +36,68 @@ software H.264 quality/speed; measure encoding time on the actual Pi.
 6. Test the stock detector and fine-tuned detector separately, with manifests
    containing their own class maps. Later, the PPE owner adds crop-model timings.
 7. Prepare and transfer hub/ntfy images as described in `docs/foundation.md`.
-   Verify the hub's persistent volumes and phone access. Live node capture,
-   buzzer, ARM64 node container, power-cycle acceptance and the integrated
-   one-hour run remain S2-7/S4 deliverables.
+   Verify the hub's persistent volumes and phone access. Build the node image
+   as described below. Live node capture, buzzer, power-cycle acceptance and
+   the integrated one-hour run remain Stage 4 deliverables.
+
+## Recorded node container (S2-7)
+
+Build on a machine with ARM64 support or ARM64 emulation. Transfer the image
+archive to the Pi with the externally stored weights and local camera config.
+
+```bash
+docker buildx build --platform linux/arm64 --load \
+  -f edge_camera/Dockerfile -t site-safety-node:arm64 .
+docker save -o site-safety-node-arm64.tar site-safety-node:arm64
+# On the Pi
+docker load -i site-safety-node-arm64.tar
+docker run --rm --network none -v "$PWD/weights:/app/weights:ro" \
+  -v "$PWD/configs:/app/configs:ro" -v "$PWD/footage:/footage:ro" \
+  -v "$PWD/data/docker-output:/data" site-safety-node:arm64 \
+  --config configs/default.yaml --video /footage/input.mp4 --output /data/first-run
+```
+
+Set the local detector path and input size to match the export manifest.
+Use a fresh run directory for every clip. On a laptop,
+`docker compose -f compose.node.yaml run --rm --build node` runs the same
+recorded pipeline. Set `NODE_VIDEO_DIR`, `NODE_VIDEO`, and `NODE_CONFIG` to
+select local inputs. Both examples keep the recorded node off the network.
+The required hub-connected upload service and live camera device mapping
+belong to the live deployment.
+
+CI builds both AMD64 and ARM64 images, checks the runtime image is under
+1 GB, and runs both ONNX output layouts and the marked H.264 demonstration
+with the container's network disabled. The synthetic smoke verifies the image
+and codecs. Detector parity, Pi speed and live notification delivery are
+measured separately.
+
+The same smoke image also contains `scripts/docker_pipeline_smoke.py`, which
+uses the current PPE implementation unchanged. Its synthetic models exercise
+`PPEModel`, `ModelJudge`, `NodePipeline`, persistence votes and event rules:
+compliant and unknown cases create no alert; missing helmet/vest create the
+configured severity and decodable H.264 evidence. It checks fixed-batch PPE
+inference on multiple crops and validates model checksum manifests. This adds
+component checks to the existing detector/demo smoke; it is not an alternate
+PPE implementation, real-model accuracy result or completed live node service.
+
+```bash
+docker buildx build --platform linux/arm64 --target smoke --load \
+  -f edge_camera/Dockerfile -t site-safety-node:smoke .
+docker run --rm --network none --entrypoint python site-safety-node:smoke \
+  /app/scripts/docker_pipeline_smoke.py
+```
+
+Docker consolidation keeps the existing node Dockerfile, Compose service and
+detector/demo smoke from `s2-7-node-container-integration`, based on current main.
+The older local Vinayakmane PPE integration is not included. Both smoke tests run
+in CI, with no image push; actual build/ARM64 acceptance requires successful job
+results or an equivalent local Docker run.
+
+Local consolidation checks: 341 regression tests, Ruff lint/format and
+`git diff --check` pass. Both smoke scripts passed in an isolated Windows
+environment without PyTorch, using a test-only FFmpeg executable. Container
+builds, final image size, Linux/ARM64 execution and Pi performance are not
+established by those local results; verify the CI jobs or run the commands above.
 
 No kit has been ordered, hardware setting changed, or benchmark value invented
 by adding these instructions. Record the actual order and delivery details in

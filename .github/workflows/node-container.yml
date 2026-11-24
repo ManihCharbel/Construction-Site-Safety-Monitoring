@@ -1,0 +1,61 @@
+name: node-container
+
+on:
+  pull_request:
+    paths:
+      - "edge_camera/**"
+      - "configs/**"
+      - "scripts/docker_smoke.py"
+      - "scripts/docker_pipeline_smoke.py"
+      - "scripts/retry_uploads.py"
+      - "compose.node.yaml"
+      - "pyproject.toml"
+      - ".dockerignore"
+      - ".github/workflows/node-container.yml"
+
+jobs:
+  offline-node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: edge_camera/Dockerfile
+          target: final
+          platforms: ${{ matrix.platform }}
+          tags: site-safety-node:ci
+          load: true
+          push: false
+      - name: Check image size, Compose and offline CLI
+        run: |
+          docker compose -f compose.node.yaml config --quiet
+          image_bytes=$(docker image inspect site-safety-node:ci --format '{{.Size}}')
+          test "$image_bytes" -lt 1000000000
+          docker run --rm --network none site-safety-node:ci --help
+          docker run --rm --network none --entrypoint python site-safety-node:ci \
+            -m scripts.retry_uploads --help
+      - name: Build synthetic smoke image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: edge_camera/Dockerfile
+          target: smoke
+          platforms: ${{ matrix.platform }}
+          tags: site-safety-node:smoke
+          load: true
+          push: false
+      - name: Run detector and record evidence with network disabled
+        run: docker run --rm --network none site-safety-node:smoke
+      - name: Check PPE pipeline and real event evidence with network disabled
+        run: >-
+          docker run --rm --network none --entrypoint python site-safety-node:smoke
+          /app/scripts/docker_pipeline_smoke.py
