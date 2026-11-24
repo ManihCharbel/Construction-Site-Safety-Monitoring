@@ -35,9 +35,13 @@ event rules decide whether to issue an alert.
 
    These coordinates are a format example. Use measured distances for the clip
    acceptance checks. The project plan calls for independent distance errors
-   within one metre on three clips. If a clip fails, explicitly select image
+   within one metre on three clips. Each check must use at least one point
+   omitted from the fit. The tool refuses to save when a supplied check exceeds
+   `geometry.calibration_max_distance_error_m` (one metre by default).
+   If a clip fails, explicitly select image
    space for restricted zones with `geometry.use_image_space_zones: true` in its
-   local run configuration. In fallback mode, metre-based machine danger
+   local run configuration and draw the polygon with `--image-space`.
+   In fallback mode, metre-based machine danger
    results are unavailable.
 4. Run `python -m scripts.draw_zones clip.mp4 data/cam1.yaml --camera data/cam1-calibration.yaml --name restricted`.
    Use the same camera view and resolution. Click vertices in perimeter order.
@@ -51,6 +55,10 @@ event rules decide whether to issue an alert.
    python -m edge_camera.run --video clip.mp4 --output data/run \
      --camera-geometry data/cam1.yaml
    ```
+
+   For a different detector export, use `--model path/to/model.onnx` and pass
+   a local `--config` whose `detector.input_size` matches its manifest. The
+   shared 640 px v2 export and the 960 px system-evaluation config differ.
 
    To change the calibration or the zones without rerunning the detector, replay
    the detections against the same original video.

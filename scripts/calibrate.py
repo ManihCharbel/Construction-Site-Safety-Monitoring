@@ -20,7 +20,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--checks", type=Path, help="Separate YAML list of independent checks")
     parser.add_argument("--config", type=Path, default=Path("configs/default.yaml"))
     args = parser.parse_args(argv)
-    min_spread = load_config(args.config)["geometry"]["calibration_min_spread"]
+    settings = load_config(args.config)["geometry"]
+    min_spread = settings["calibration_min_spread"]
+    defaults = Path(__file__).resolve().parents[1] / "configs/default.yaml"
+    limit = settings.get("calibration_max_distance_error_m")
+    if limit is None:
+        limit = load_config(defaults)["geometry"]["calibration_max_distance_error_m"]
     frame = read_frame(args.source, args.frame)
     height, width = frame.shape[:2]
     cfg = {"image_size": [width, height]}
@@ -63,6 +68,8 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"Point {i} left out: cannot check, the others are nearly in a row")
             else:
                 print(f"Point {i} left out: lands {error:.3f} m from its measured position")
+    reference_pixels = {tuple(point) for point in cfg["reference_pixels"]}
+    failed = False
     for check in checks:
         pixels = image_points(check["pixels"], "distance check", 2, (width, height))
         expected = check["metres"]
@@ -72,10 +79,20 @@ def main(argv: list[str] | None = None) -> None:
             or not 0 < expected < float("inf")
         ):
             raise ValueError("each distance check needs two points and a positive distance")
-        measured = dist(*(calibration.ground(tuple(p)) for p in pixels))
+        a, b = map(tuple, pixels)
+        if a in reference_pixels and b in reference_pixels:
+            parser.error("an independent distance check must use at least one unused point")
+        measured = dist(calibration.ground(a), calibration.ground(b))
+        error = abs(measured - expected)
+        failed |= error > limit
         print(
             f"Independent check: {measured:.3f} m vs {expected:.3f} m "
-            f"(absolute error {abs(measured - expected):.3f} m)"
+            f"(absolute error {error:.3f} m)"
+        )
+    if failed:
+        parser.error(
+            f"distance error exceeds {limit:g} m; recheck the references "
+            "or draw restricted zones with --image-space"
         )
     with args.output.open("x", encoding="utf-8") as output:
         yaml.safe_dump(cfg, output, sort_keys=False)
