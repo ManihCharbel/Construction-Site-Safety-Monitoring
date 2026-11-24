@@ -58,7 +58,7 @@ event rules decide whether to issue an alert.
 
    For a different detector export, use `--model path/to/model.onnx` and pass
    a local `--config` whose `detector.input_size` matches its manifest. The
-   shared 640 px v2 export and the 960 px system-evaluation config differ.
+   shared 640 px v2 export and the current 800 px S2 config differ.
 
    To change the calibration or the zones without rerunning the detector, replay
    the detections against the same original video.
