@@ -89,6 +89,51 @@ def test_page_escapes_user_text(tmp_path, event_data):
         assert "&lt;script&gt;" in html
 
 
+def test_officer_review_persists_and_history_filters(tmp_path, event_data):
+    event_id = event_data["event_id"]
+    other = {**event_data, "event_id": "cam2-other", "camera_id": "cam2"}
+    path = f"/events/{event_id}"
+    with TestClient(create_app(tmp_path, notifications=False)) as client:
+        assert send(client, event_data).status_code == 200
+        assert send(client, other).status_code == 200
+        assert "Awaiting review" in client.get(f"{path}/view").text
+        rejected = client.post(
+            f"{path}/review",
+            data={"decision": "false_alarm"},
+            headers={"Origin": "https://example.org"},
+        )
+        assert rejected.status_code == 403
+        assert client.post(f"{path}/review", data={"decision": "invalid"}).status_code == 422
+        review = client.post(
+            f"{path}/review", data={"decision": "false_alarm"}, follow_redirects=False
+        )
+        assert review.status_code == 303
+        assert review.headers["location"] == f"{path}/view"
+    with TestClient(create_app(tmp_path, notifications=False)) as client:
+        assert send(client, event_data).json()["created"] is False
+        assert "Review status: False alarm" in client.get(f"{path}/view").text
+        params = {
+            "camera": "cam1",
+            "type": "no_helmet",
+            "day": "2026-10-27",
+            "status": "false_alarm",
+        }
+        response = client.get("/history", params=params)
+        assert response.status_code == 200
+        assert event_id in response.text and other["event_id"] not in response.text
+        for key, value in (
+            ("camera", "cam2"),
+            ("type", "no_vest"),
+            ("day", "2026-10-28"),
+            ("status", "confirmed"),
+        ):
+            response = client.get("/history", params={**params, key: value})
+            assert response.status_code == 200
+            assert "No matching events" in response.text
+        assert client.post(f"{path}/review", data={"decision": "confirmed"}).status_code == 200
+        assert "Review status: Confirmed" in client.get(f"{path}/view").text
+
+
 def test_demo_page_cannot_be_mistaken_for_ppe_inference(tmp_path, event_data):
     event_data["camera_id"] = "demo-cam1"
     with TestClient(create_app(tmp_path, notifications=False)) as client:

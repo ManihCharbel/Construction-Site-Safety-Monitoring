@@ -7,15 +7,24 @@ import json
 import math
 import os
 from contextlib import asynccontextmanager
+from datetime import date
 from html import escape
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
-from edge_camera.schema import Event
+from edge_camera.schema import Event, EventType
 from site_server.notify import publish_pending
+from site_server.officer import (
+    PAGE_SIZE,
+    HistoryStatus,
+    ReviewDecision,
+    event_title,
+    history_page,
+    review_form,
+)
 from site_server.store import Conflict, EventStore
 
 
@@ -63,6 +72,28 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/", include_in_schema=False)
+    def home() -> RedirectResponse:
+        return RedirectResponse("/history")
+
+    @app.get("/history", response_class=HTMLResponse)
+    def history(
+        camera: Annotated[str, Query(max_length=128)] = "",
+        event_type: Annotated[EventType | Literal[""], Query(alias="type")] = "",
+        day: date | Literal[""] = "",
+        status: HistoryStatus = "",
+        page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
+    ) -> str:
+        rows = get_store().history(
+            camera=camera,
+            event_type=event_type or None,
+            day=day or None,
+            status=status,
+            limit=PAGE_SIZE + 1,
+            offset=(page - 1) * PAGE_SIZE,
+        )
+        return history_page(rows, camera, event_type or None, day or None, status, page)
 
     def require_event(event_id: str) -> Event:
         event = get_store().get(event_id)
@@ -180,7 +211,7 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
     def view(event_id: str) -> str:
         event = require_event(event_id)
         demo = event.camera_id.startswith("demo-")
-        title = ("DEMO ONLY: " if demo else "") + event.type.value.replace("_", " ").title()
+        title = event_title(event)
         tier = "PPE not evaluated" if demo else event.severity.value.upper()
         prefix = f"/events/{escape(event.event_id)}/files/"
         photos = "".join(
@@ -200,11 +231,26 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Safety event</title><style>
         body{{font:18px system-ui;max-width:900px;margin:20px auto;padding:0 16px}}
-        img,video{{width:100%;height:auto;margin:8px 0}} </style>
+        img,video{{width:100%;height:auto;margin:8px 0}}
+        button{{font:inherit;padding:.6rem;margin:0 .4rem .5rem 0}} </style>
+        <nav><a href="/history">Event history</a></nav>
         <h1>{escape(title)}</h1>
         <p>{escape(tier)} · Camera {escape(event.camera_id)}</p>
         <p>{escape(event.confirmed_at.isoformat())} · Zone: {escape(event.zone or "—")}</p>
-        <p>Officer review required. Demonstration media is marked DEMO.</p>{photos}{clip}</html>"""
+        {review_form(event, get_store().review_status(event_id))}{photos}{clip}</html>"""
+
+    @app.post("/events/{event_id}/review")
+    def review(
+        event_id: str, decision: Annotated[ReviewDecision, Form()], request: Request
+    ) -> RedirectResponse:
+        origin = request.headers.get("origin")
+        if request.headers.get("sec-fetch-site") == "cross-site" or (
+            origin is not None and origin != f"{request.url.scheme}://{request.url.netloc}"
+        ):
+            raise HTTPException(403, "review must come from the officer app")
+        require_event(event_id)
+        get_store().review(event_id, decision)
+        return RedirectResponse(f"/events/{event_id}/view", status_code=303)
 
     @app.get("/events/{event_id}", response_model=None)
     def compatible_event(event_id: str, request: Request) -> dict | HTMLResponse:
