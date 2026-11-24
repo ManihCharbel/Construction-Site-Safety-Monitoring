@@ -9,7 +9,8 @@ import pytest
 
 from edge_camera.config import load_config
 from edge_camera.evidence import ffmpeg_binary, write_clip
-from edge_camera.run import run_video
+from edge_camera.geometry import CameraGeometry
+from edge_camera.run import main, run_video
 from edge_camera.schema import Box, Detection, Event
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,90 @@ def test_detection_mode_never_claims_a_ppe_violation(tmp_path):
     assert summary["ppe_evaluated"] is False
     assert summary["processed_frames"] == 15
     assert not list((tmp_path / "out").glob("*/event.json"))
+
+
+def test_geometry_alert_produces_one_playable_evidence_package(tmp_path):
+    class Crossing:
+        def detect(self, frame, frame_index):
+            x = 10 + frame_index if 4 <= frame_index <= 14 else 100
+            return [Detection(frame_index, "person", Box(x, 5, x + 25, 80), 0.9)]
+
+    class Queue:
+        def __init__(self):
+            self.folder = None
+            self.clip_available = []
+
+        def enqueue(self, folder):
+            self.folder = folder
+            assert len(list(folder.glob("*.jpg"))) == 3
+
+        def drain(self):
+            self.clip_available.append((self.folder / "clip.mp4").exists())
+            return []
+
+    cfg = load_config(ROOT / "configs/default.yaml")
+    cfg["rules"].update(clip_before_seconds=0.4, clip_after_seconds=0.8)
+    camera = CameraGeometry.from_config(
+        {
+            "image_size": [160, 120],
+            "restricted_zones": {"work area": [[5, 60], [50, 60], [50, 90], [5, 90]]},
+        },
+        image_space=True,
+        min_spread=cfg["geometry"]["calibration_min_spread"],
+    )
+    video = tmp_path / "input.avi"
+    make_video(video)
+    out = tmp_path / "out"
+    queue = Queue()
+    summary = run_video(
+        video,
+        out,
+        "cam1",
+        cfg,
+        Crossing(),
+        camera_geometry=camera,
+        geometry_events=True,
+        start=datetime(2026, 1, 1, tzinfo=UTC),
+        queue=queue,
+    )
+    assert summary["processed_frames"] == 15
+    assert summary["ppe_evaluated"] is False
+    (result,) = summary["geometry_events"]
+    assert result["clip_encode_ms"] > 0
+    (folder,) = [path.parent for path in out.glob("*/event.json")]
+    assert folder.name == result["event_id"]
+    event = Event.from_dict(json.loads((folder / "event.json").read_text()))
+    assert event.type.value == "in_restricted_zone" and event.zone == "work area"
+    assert event.first_seen.microsecond == 400_000
+    assert event.confirmed_at.microsecond == 0 and event.confirmed_at.second == 1
+    assert event.last_seen.microsecond == 400_000 and event.last_seen.second == 1
+    assert queue.clip_available == [False, True]
+    clip = cv2.VideoCapture(str(folder / "clip.mp4"))
+    try:
+        assert clip.isOpened() and clip.get(cv2.CAP_PROP_FRAME_COUNT) == 7
+        assert clip.read()[0]
+    finally:
+        clip.release()
+
+
+def test_geometry_alert_requires_camera(tmp_path, capsys):
+    cfg = load_config(ROOT / "configs/default.yaml")
+    with pytest.raises(ValueError, match="geometry events need camera geometry"):
+        run_video(
+            tmp_path / "none", tmp_path / "out", "cam1", cfg, StaticDetector(), geometry_events=True
+        )
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "--video",
+                "video.mp4",
+                "--camera-geometry",
+                "camera.yaml",
+                "--geometry-events",
+                "--upload",
+            ]
+        )
+    assert "requires --start-at" in capsys.readouterr().err
 
 
 def test_demo_writes_schema_compatible_three_photos_and_playable_clip(tmp_path):

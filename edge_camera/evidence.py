@@ -32,18 +32,30 @@ def highlight(frame: np.ndarray, box: Box, label: str) -> np.ndarray:
     return image
 
 
-def write_photos(root: Path, event: Event, frames: list[np.ndarray], label: str) -> Path:
+def write_photos(
+    root: Path,
+    event: Event,
+    frames: list[np.ndarray],
+    label: str,
+    *,
+    boxes: list[Box] | None = None,
+) -> Path:
     """Caller selects first-confirmed, clearest and last-seen frames in that order."""
     if len(frames) != 3:
         raise ValueError("evidence requires three selected frames")
+    if boxes is None:
+        boxes = [event.box] * len(frames)
+    if len(boxes) != len(frames):
+        raise ValueError("each evidence photo needs one box")
     folder = root / event.event_id
     folder.mkdir(parents=True, exist_ok=False)
-    for name, frame in zip(
+    for name, frame, box in zip(
         (event.evidence.first_photo, event.evidence.clearest_photo, event.evidence.last_photo),
         frames,
+        boxes,
         strict=True,
     ):
-        if not cv2.imwrite(str(folder / name), highlight(frame, event.box, label)):
+        if not cv2.imwrite(str(folder / name), highlight(frame, box, label)):
             raise OSError(f"could not encode photo: {name}")
     temporary = folder / "event.json.tmp"
     temporary.write_text(json.dumps(event.to_dict(), indent=2), encoding="utf-8")
@@ -52,10 +64,21 @@ def write_photos(root: Path, event: Event, frames: list[np.ndarray], label: str)
 
 
 def write_clip(
-    folder: Path, event: Event, frames: list[np.ndarray], fps: float, label: str, rules: dict
+    folder: Path,
+    event: Event,
+    frames: list[np.ndarray],
+    fps: float,
+    label: str,
+    rules: dict,
+    *,
+    boxes: list[Box | None] | None = None,
 ) -> None:
     if not frames or fps <= 0:
         raise ValueError("clip needs frames and positive fps")
+    if boxes is None:
+        boxes = [event.box] * len(frames)
+    if len(boxes) != len(frames):
+        raise ValueError("clip boxes must match the number of frames")
     h, w = frames[0].shape[:2]
     destination = folder / event.evidence.clip
     if destination.exists():
@@ -102,11 +125,11 @@ def write_clip(
                 command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors
             ) as process:
                 try:
-                    for frame in frames:
+                    for frame, box in zip(frames, boxes, strict=True):
                         if frame.shape[:2] != (h, w):
                             raise ValueError("clip dimensions changed")
-                        # Fixed confirmation boxes are only for the explicit stand-in demo.
-                        process.stdin.write(highlight(frame, event.box, label).tobytes())
+                        image = highlight(frame, box, label) if box is not None else frame
+                        process.stdin.write(image.tobytes())
                 finally:
                     process.stdin.close()
                 status = process.wait()
