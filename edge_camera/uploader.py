@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.error import HTTPError
@@ -39,27 +40,35 @@ class UploadQueue:
 
     @staticmethod
     def _write(path: Path, data: dict) -> None:
-        temporary = path.with_suffix(".tmp")
-        with temporary.open("w", encoding="utf-8") as out:
-            json.dump(data, out)
-            out.flush()
-            os.fsync(out.fileno())
-        temporary.replace(path)
+        descriptor, filename = tempfile.mkstemp(prefix=".queue-", suffix=".tmp", dir=path.parent)
+        temporary = Path(filename)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as out:
+                json.dump(data, out)
+                out.flush()
+                os.fsync(out.fileno())
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def enqueue(self, folder: Path) -> None:
+        folder = folder.resolve()
         event = Event.from_dict(json.loads((folder / "event.json").read_text(encoding="utf-8")))
         path = self.root / f"{event.event_id}.json"
-        if path.exists():
-            previous = json.loads(path.read_text(encoding="utf-8"))
-            if Path(previous["folder"]).resolve() != folder.resolve():
+        # Producers serialize the check and publication without waiting on a network retry.
+        with self._lock(".enqueue.lock", blocking=True):
+            try:
+                previous = json.loads(path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                self._write(path, {"folder": str(folder), "photos_sent": False})
+                return
+            if Path(previous["folder"]).resolve() != folder:
                 raise ValueError("event ID is already queued from another folder")
-            return
-        self._write(path, {"folder": str(folder.resolve()), "photos_sent": False})
 
     @contextmanager
-    def _lock(self):
+    def _lock(self, name: str = ".drain.lock", *, blocking: bool = False):
         # OS advisory locks are released on process death; a stale file is harmless.
-        with (self.root / ".drain.lock").open("a+b") as handle:
+        with (self.root / name).open("a+b") as handle:
             if os.name == "nt":
                 import msvcrt
 
@@ -67,11 +76,13 @@ class UploadQueue:
                     handle.write(b"0")
                     handle.flush()
                 handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
+                msvcrt.locking(handle.fileno(), mode, 1)
             else:
                 import fcntl
 
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                mode = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+                fcntl.flock(handle.fileno(), mode)
             try:
                 yield
             finally:
@@ -98,6 +109,10 @@ class UploadQueue:
                 event = Event.from_dict(
                     json.loads((folder / "event.json").read_text(encoding="utf-8"))
                 )
+                if path.stem != event.event_id:
+                    raise ValueError("queue filename does not match the event ID")
+                if not isinstance(state["photos_sent"], bool):
+                    raise ValueError("photos_sent must be true or false")
                 if not state["photos_sent"]:
                     # Keep the named fields used by the existing s0-4b hub branch.
                     files = [
