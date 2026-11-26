@@ -66,6 +66,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "operator_inside_fraction",
             "operator_foot_band",
             "calibration_min_spread",
+            "calibration_max_distance_error_m",
             "use_image_space_zones",
             "danger_radius_m",
         }
@@ -182,6 +183,14 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
             raise ConfigError(f"geometry.{key} must be in ({low}, {high}]")
     if not finite(geometry["operator_foot_band"]) or not 0 <= geometry["operator_foot_band"] < 1:
         raise ConfigError("geometry.operator_foot_band must be in [0, 1)")
+    if not isinstance(geometry.get("use_image_space_zones"), bool):
+        raise ConfigError("geometry.use_image_space_zones must be true or false")
+    if "calibration_max_distance_error_m" in geometry:
+        limit = geometry["calibration_max_distance_error_m"]
+        if not finite(limit) or limit <= 0:
+            raise ConfigError(
+                "geometry.calibration_max_distance_error_m must be positive and finite"
+            )
 
     for key in ("confidence", "nms_iou"):
         if key in detector and (not finite(detector[key]) or not 0 <= detector[key] <= 1):
