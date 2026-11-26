@@ -1,6 +1,8 @@
 import json
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event as ThreadEvent
 from urllib.error import HTTPError
 
 import pytest
@@ -148,6 +150,59 @@ def test_queue_rejects_event_id_collision_between_runs(tmp_path):
     queue.enqueue(folder)
     with pytest.raises(ValueError, match="another folder"):
         queue.enqueue(other)
+
+
+def test_queue_serializes_colliding_producers_without_waiting_for_drain(tmp_path, monkeypatch):
+    event, folder = prepare(tmp_path)
+    other = tmp_path / "another-run"
+    shutil.copytree(folder, other)
+    first = UploadQueue(tmp_path / "queue", "http://hub.invalid")
+    second = UploadQueue(first.root, first.hub_url)
+    writing = ThreadEvent()
+    release = ThreadEvent()
+    other_started = ThreadEvent()
+    write = first._write
+
+    def delayed_write(path, data):
+        writing.set()
+        assert release.wait(5)
+        write(path, data)
+
+    def enqueue_other():
+        other_started.set()
+        second.enqueue(other)
+
+    monkeypatch.setattr(first, "_write", delayed_write)
+    with first._lock(), ThreadPoolExecutor(max_workers=2) as pool:
+        initial = pool.submit(first.enqueue, folder)
+        try:
+            assert writing.wait(5)
+            competing = pool.submit(enqueue_other)
+            assert other_started.wait(5)
+            with pytest.raises(TimeoutError):
+                competing.result(timeout=0.1)
+        finally:
+            release.set()
+        initial.result(timeout=5)
+        with pytest.raises(ValueError, match="another folder"):
+            competing.result(timeout=5)
+    state = json.loads((first.root / f"{event.event_id}.json").read_text())
+    assert state == {"folder": str(folder.resolve()), "photos_sent": False}
+
+
+def test_wrong_queue_filename_cannot_deliver_an_event(tmp_path, monkeypatch):
+    event, folder = prepare(tmp_path)
+    queue = UploadQueue(tmp_path / "queue", "http://hub.invalid")
+    queue.enqueue(folder)
+    invalid = queue.root / "wrong-id.json"
+    (queue.root / f"{event.event_id}.json").rename(invalid)
+
+    def unexpected_upload(*args):
+        pytest.fail("a mismatched queue entry must not upload")
+
+    monkeypatch.setattr(queue, "_send", unexpected_upload)
+    assert "does not match the event ID" in queue.drain()[0]
+    assert invalid.is_file()
 
 
 def test_retry_command_does_not_report_success_for_pending_clip(tmp_path, monkeypatch, capsys):
