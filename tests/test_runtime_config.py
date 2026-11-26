@@ -25,6 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
         ("geometry", "activity_min_visible_fraction", 0),
         ("geometry", "operator_foot_band", 1),
         ("geometry", "calibration_min_spread", 0.3),
+        ("geometry", "calibration_max_distance_error_m", 0),
+        ("geometry", "calibration_max_distance_error_m", float("nan")),
+        ("geometry", "use_image_space_zones", "false"),
     ],
 )
 def test_invalid_runtime_values_fail_at_config_load(tmp_path, section, key, value):

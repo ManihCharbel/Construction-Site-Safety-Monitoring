@@ -53,6 +53,7 @@ geometry:                    # doc 2.5
   operator_foot_band: 0.2    # an operator's feet are at least this share of the machine box height above its lowest edge; starting guess
   calibration_min_spread: 0.03    # smallest triangle of 4 references over their squared largest distance; in a simulation with 2 px click noise, a third of sets below 0.02 put points over 1 m off
   use_image_space_zones: false    # fallback under study; not a decision
+  calibration_max_distance_error_m: 1.0  # S3-1 independent ground-distance check
   danger_radius_m:         # starting guesses, not from the doc; tune per site in S3-4
     excavator: 8.0
     wheel_loader: 6.0

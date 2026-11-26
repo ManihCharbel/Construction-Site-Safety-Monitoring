@@ -212,7 +212,7 @@ def test_leave_one_out_marks_points_that_cannot_be_checked():
     assert errors[1] == pytest.approx(0, abs=1e-6)
 
 
-def test_calibrating_with_four_points_needs_an_independent_check(tmp_path):
+def test_calibrating_with_four_points_needs_an_independent_check(tmp_path, capsys):
     import yaml
 
     from scripts.calibrate import main
@@ -236,3 +236,18 @@ def test_calibrating_with_four_points_needs_an_independent_check(tmp_path):
     )
     main([str(image), str(tmp_path / "out2.yaml"), "--references", str(checked)])
     assert (tmp_path / "out2.yaml").exists()
+
+    for pixels, metres, message in (
+        ([[0, 0], [100, 0]], 10, "at least one unused point"),
+        ([[0, 50], [100, 50]], 12, "distance error exceeds 1 m"),
+    ):
+        checked.write_text(
+            yaml.safe_dump(
+                {**references, "distance_checks": [{"pixels": pixels, "metres": metres}]}
+            )
+        )
+        rejected = tmp_path / "rejected.yaml"
+        with pytest.raises(SystemExit):
+            main([str(image), str(rejected), "--references", str(checked)])
+        assert message in capsys.readouterr().err
+        assert not rejected.exists()

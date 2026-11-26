@@ -94,6 +94,41 @@ fixed. A real fixed-view parked-machine control remains outstanding.
 The accessible footage did not include independent scene measurements.
 Several reviewed shots pan, cut, or include suspended equipment. I did not
 assign metre distances to those shots or count them toward the three-clip
-calibration requirement. Real-footage restricted-zone and machine-danger
-acceptance remain pending. The synthetic recorded-video test covers entry and
-exit, activity and operator exclusion.
+calibration requirement. The synthetic recorded-video test covers entry and
+exit, activity and operator exclusion. The image-space field check below
+covers restricted-zone entry and exit on a real clip. S3-1 and the
+metre-based S3-4 field check still require measured ground references.
+
+### Geometry follow-up on the merged pipeline
+
+The version merged in PR #17 masks detected people during frame differencing.
+I reran the five clips above with that implementation and the same shared
+640 px ONNX export at 5 processed frames per second. Their counts were
+unchanged. I also ran two permission-marked clips from the development pool.
+No locked-test footage was used.
+
+| Clip | Processed frames | Machine boxes | Active flags | Visual observations |
+| --- | ---: | ---: | ---: | --- |
+| `ce1-1` | 255 | 584 | 582 | The dump truck crosses in front of the dozer. The view pans and the detector sometimes labels the truck as a wheel loader. |
+| `korea_1-1` | 259 | 163 | 161 | The excavator swings and digs. The early frames show little visible excavator motion, yet it is flagged active while the viewpoint shifts. |
+
+Across the seven clips the model produced 1,192 machine observations in
+1,060 processed frames. Frame differencing flagged 1,185 as active. These
+are observation counts, without independent activity labels. Both new clips
+include moving views or cuts and still do not supply a reliable fixed-camera
+parked control for S3-3.
+
+#### S3-2 restricted-zone crossing with image-space fallback
+
+I drew a trial polygon on the ground patch crossed by a worker in
+`korea_1-1`. The polygon was drawn specifically to exercise this crossing
+in an otherwise steady section of the footage. The 1920 × 1080 reference was
+frame 1050, with pixel vertices `(603, 134)`, `(869, 134)`, `(869, 348)`,
+and `(603, 348)`. Using `scripts.draw_zones --image-space` and
+`geometry.use_image_space_zones: true`, the recorded node emitted the
+`trial-patch` fact from 34.8 s through 37.0 s. At 34.0 s the worker was
+outside, at 35.0 s inside, and at 37.5 s outside in the reviewed frames.
+The fact cleared at 37.2 s while the worker was still detected.
+`scripts.replay_geometry` matched the recorded node's geometry output on all
+259 processed frames. The visual comparison applies to the crossing shot.
+The clip contains other camera views and the trial polygon describes this shot.
