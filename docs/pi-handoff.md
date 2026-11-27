@@ -4,7 +4,7 @@ The `node-container` workflow checks AMD64 and emulated ARM64. Its ARM64 job
 builds the node and hub, runs the synthetic model/evidence checks without a
 network, checks hub HTTP health, and saves all three ARM64 runtime images.
 The `pi-offline-bundle` artifact appears only after those steps pass. It expires
-after three days, so download and keep the approved bundle privately.
+after seven days, so download and keep the approved bundle privately.
 
 The bundle contains `source.tar`, `SOURCE_COMMIT`, three image archives under
 `images/`, and `SHA256SUMS`. These images contain program code and dependencies.

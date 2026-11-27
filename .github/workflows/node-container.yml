@@ -80,13 +80,16 @@ jobs:
           push: false
       - name: Verify ARM64 hub and prepare offline bundle
         if: matrix.platform == 'linux/arm64'
+        shell: bash
         run: |
           docker tag site-safety-node:ci site-safety-node:pi
           docker pull --platform linux/arm64 binwiederhier/ntfy:v2.37.2
           for image in site-safety-node:pi site-safety-hub:pi binwiederhier/ntfy:v2.37.2; do
-            test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = linux/arm64
+            architecture=$(docker image inspect --platform linux/arm64 "$image" --format '{{.Os}}/{{.Architecture}}')
+            echo "$image: $architecture"
+            test "$architecture" = linux/arm64
           done
-          docker run -d --name pi-hub -p 127.0.0.1:8000:8000 site-safety-hub:pi
+          docker run -d --platform linux/arm64 --name pi-hub -p 127.0.0.1:8000:8000 site-safety-hub:pi
           trap 'docker logs pi-hub; docker rm -f pi-hub' EXIT
           for attempt in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8000/health; then break; fi
@@ -94,9 +97,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8000/health
           mkdir -p pi-bundle/images
-          docker save -o pi-bundle/images/site-safety-node-arm64.tar site-safety-node:pi
-          docker save -o pi-bundle/images/site-safety-hub-arm64.tar site-safety-hub:pi
-          docker save -o pi-bundle/images/ntfy-arm64.tar binwiederhier/ntfy:v2.37.2
+          docker save --platform linux/arm64 -o pi-bundle/images/site-safety-node-arm64.tar site-safety-node:pi
+          docker save --platform linux/arm64 -o pi-bundle/images/site-safety-hub-arm64.tar site-safety-hub:pi
+          docker save --platform linux/arm64 -o pi-bundle/images/ntfy-arm64.tar binwiederhier/ntfy:v2.37.2
           git archive --format=tar --prefix=site-safety/ HEAD > pi-bundle/source.tar
           git rev-parse HEAD > pi-bundle/SOURCE_COMMIT
           cp docs/pi-handoff.md pi-bundle/README.md
@@ -107,5 +110,5 @@ jobs:
         with:
           name: pi-offline-bundle
           path: pi-bundle/
-          compression-level: 0
-          retention-days: 3
+          compression-level: 6
+          retention-days: 7
