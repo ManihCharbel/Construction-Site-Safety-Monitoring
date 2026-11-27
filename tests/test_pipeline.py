@@ -4,7 +4,7 @@ import numpy as np
 
 from edge_camera.config import load_config
 from edge_camera.geometry import CameraGeometry
-from edge_camera.pipeline import NodePipeline, checks_for, rule_results
+from edge_camera.pipeline import NodePipeline, checks_for, crops_for, rule_results
 from edge_camera.ppe import PPEBox
 from edge_camera.schema import Box, Detection, EventType, PPEResult, PPEState
 
@@ -107,3 +107,15 @@ def test_rule_results_map_crop_boxes_to_the_worker():
     helmet = PPEBox("helmet", Box(15, 25, 75, 60), 0.9)  # centre inside the head band
     results = rule_results([person], [(region, [helmet])], CFG["ppe"])
     assert results[0].helmet is PPEState.WEARING
+
+
+def test_ppe_uses_the_pixel_origin_for_a_fractional_crop():
+    frame = np.zeros((80, 80, 3), dtype=np.uint8)
+    person = Detection(0, "person", Box(11.6, 11.6, 31.6, 51.6), 0.9)
+    [(region, view)] = crops_for(frame, [person], 0.15)
+    assert region == Box(10, 8, 34, 55)
+    assert view.shape == (47, 24, 3)
+    # Centre close to the worker's left boundary must be judged in slice coordinates.
+    helmet = PPEBox("helmet", Box(0.5, 4.0, 2.5, 6.0), 0.9)
+    [result] = rule_results([person], [(region, [helmet])], CFG["ppe"])
+    assert result.helmet is PPEState.CANT_TELL

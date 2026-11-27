@@ -51,10 +51,12 @@ def crops_for(
     h, w = frame.shape[:2]
     out = []
     for person in people:
-        region = crop_region(person.box, padding, w, h)
-        view = frame[
-            int(region.y1) : int(np.ceil(region.y2)), int(region.x1) : int(np.ceil(region.x2))
-        ]
+        padded = crop_region(person.box, padding, w, h)
+        x1, y1 = int(padded.x1), int(padded.y1)
+        x2, y2 = int(np.ceil(padded.x2)), int(np.ceil(padded.y2))
+        # Model boxes are relative to the pixel slice, so use that same origin for the worker.
+        region = Box(x1, y1, x2, y2)
+        view = frame[y1:y2, x1:x2]
         out.append((region, view))
     return out
 
