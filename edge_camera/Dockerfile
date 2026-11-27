@@ -22,7 +22,7 @@ COPY scripts/retry_uploads.py ./scripts/retry_uploads.py
 # Use prebuilt native wheels: no compiler, PyTorch or training/export stack.
 RUN python -m pip install --only-binary=:all: ".[onnx]" "ncnn>=1.0.20240410" \
     && python -m pip check \
-    && python -c "import cv2, ncnn, onnxruntime; import edge_camera.run" \
+    && python -c "import cv2, ncnn, onnxruntime; import edge_camera.run, edge_camera.node" \
     && mkdir -p /data/evidence /data/logs /app/weights /footage
 
 ENTRYPOINT ["python", "-m", "edge_camera.run"]
