@@ -41,6 +41,7 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+.env.pi
 
 # System evaluation working documents: kept on disk for follow-up, never committed
 eval/docs/

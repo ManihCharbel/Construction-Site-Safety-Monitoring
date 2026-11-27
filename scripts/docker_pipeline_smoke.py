@@ -22,6 +22,7 @@ from onnx import TensorProto, helper, numpy_helper
 from edge_camera.config import load_config
 from edge_camera.detector import ExportedDetector
 from edge_camera.evidence import ffmpeg_binary, write_clip, write_photos
+from edge_camera.node import main as node_main
 from edge_camera.pipeline import ModelJudge, NodePipeline
 from edge_camera.ppe_model import PPEModel
 from edge_camera.run import main as detection_main
@@ -150,6 +151,27 @@ def smoke(config: Path) -> None:
         )
         summary = json.loads((output_dir / "run.json").read_text())
         assert summary["ppe_evaluated"] is False and summary["event_id"] is None
+        # Exercise the production full-node CLI as well as individual components.
+        full_output = root / "full-node"
+        assert (
+            node_main(
+                [
+                    "--config",
+                    str(config),
+                    "--model",
+                    str(detector_path),
+                    "--ppe-model",
+                    str(ppe_path),
+                    "--video",
+                    str(video),
+                    "--output",
+                    str(full_output),
+                ]
+            )
+            == 0
+        )
+        summary = json.loads((full_output / "run.json").read_text())
+        assert summary["ppe_evaluated"] is True and len(summary["events"]) == 1
     print("PASS: manifests, PPE batches, NodePipeline votes/rules, H.264 evidence, detection CLI")
 
 

@@ -87,6 +87,8 @@ delivery:                    # doc 3.3
 
 node:
   target_fps: 5
+  camera_size: [1280, 720]  # capture resolution for USB/native Picamera2
+  max_pending_events: 32    # bounds evidence collection plus queued encoding jobs
   buzzer_gpio: 18
   evidence_dir: /data/evidence
 

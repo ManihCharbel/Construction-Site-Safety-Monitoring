@@ -16,11 +16,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("configs/default.yaml"))
     parser.add_argument("--watch", action="store_true")
+    parser.add_argument("--hub-url", help="override the local hub address")
+    parser.add_argument("--queue-dir", type=Path, help="override the persistent queue folder")
     args = parser.parse_args(argv)
     cfg = load_config(args.config)["delivery"]
     if cfg["retry_seconds"] <= 0:
         raise ValueError("delivery.retry_seconds must be positive")
-    queue = UploadQueue(Path(cfg["queue_dir"]), cfg["hub_url"])
+    queue = UploadQueue(args.queue_dir or Path(cfg["queue_dir"]), args.hub_url or cfg["hub_url"])
     while True:
         errors = queue.drain()
         for error in errors:

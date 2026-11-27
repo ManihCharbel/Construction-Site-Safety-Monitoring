@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.error import HTTPError
@@ -92,17 +93,19 @@ class UploadQueue:
                 else:
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
-    def drain(self) -> list[str]:
+    def drain(self, *, stop: Callable[[], bool] | None = None) -> list[str]:
         """One retry pass, serialized across uploader processes."""
         try:
             with self._lock():
-                return self._drain_locked()
+                return self._drain_locked(stop)
         except OSError as exc:
             return [f"queue is busy or inaccessible: {exc}"]
 
-    def _drain_locked(self) -> list[str]:
+    def _drain_locked(self, stop: Callable[[], bool] | None = None) -> list[str]:
         errors = []
         for path in sorted(self.root.glob("*.json")):
+            if stop is not None and stop():
+                break
             try:
                 state = json.loads(path.read_text(encoding="utf-8"))
                 folder = Path(state["folder"])
@@ -140,6 +143,8 @@ class UploadQueue:
                     path.unlink()
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 errors.append(f"{path.name}: {exc}")
+                if isinstance(exc, OSError) and (not isinstance(exc, HTTPError) or exc.code >= 500):
+                    break  # One network outage must not cost a timeout for every queued event.
         return errors
 
     def _send(self, method: str, endpoint: str, fields: dict, files: list) -> None:

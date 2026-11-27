@@ -4,19 +4,27 @@ on:
   pull_request:
     paths:
       - "edge_camera/**"
+      - "site_server/**"
       - "configs/**"
       - "scripts/docker_smoke.py"
       - "scripts/docker_pipeline_smoke.py"
       - "scripts/retry_uploads.py"
       - "compose.node.yaml"
+      - "compose.pi.yaml"
+      - "docker-compose.yml"
+      - ".env.pi.example"
+      - "docs/pi-handoff.md"
       - "pyproject.toml"
       - ".dockerignore"
       - ".github/workflows/node-container.yml"
 
+permissions:
+  contents: read
+
 jobs:
   offline-node:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -38,6 +46,7 @@ jobs:
       - name: Check image size, Compose and offline CLI
         run: |
           docker compose -f compose.node.yaml config --quiet
+          docker compose --env-file .env.pi.example -f docker-compose.yml -f compose.pi.yaml config --quiet
           image_bytes=$(docker image inspect site-safety-node:ci --format '{{.Size}}')
           test "$image_bytes" -lt 1000000000
           docker run --rm --network none site-safety-node:ci --help
@@ -59,3 +68,44 @@ jobs:
         run: >-
           docker run --rm --network none --entrypoint python site-safety-node:smoke
           /app/scripts/docker_pipeline_smoke.py
+      - name: Build ARM64 hub for offline transfer
+        if: matrix.platform == 'linux/arm64'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: site_server/Dockerfile
+          platforms: linux/arm64
+          tags: site-safety-hub:pi
+          load: true
+          push: false
+      - name: Verify ARM64 hub and prepare offline bundle
+        if: matrix.platform == 'linux/arm64'
+        run: |
+          docker tag site-safety-node:ci site-safety-node:pi
+          docker pull --platform linux/arm64 binwiederhier/ntfy:v2.37.2
+          for image in site-safety-node:pi site-safety-hub:pi binwiederhier/ntfy:v2.37.2; do
+            test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = linux/arm64
+          done
+          docker run -d --name pi-hub -p 127.0.0.1:8000:8000 site-safety-hub:pi
+          trap 'docker logs pi-hub; docker rm -f pi-hub' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          mkdir -p pi-bundle/images
+          docker save -o pi-bundle/images/site-safety-node-arm64.tar site-safety-node:pi
+          docker save -o pi-bundle/images/site-safety-hub-arm64.tar site-safety-hub:pi
+          docker save -o pi-bundle/images/ntfy-arm64.tar binwiederhier/ntfy:v2.37.2
+          git archive --format=tar --prefix=site-safety/ HEAD > pi-bundle/source.tar
+          git rev-parse HEAD > pi-bundle/SOURCE_COMMIT
+          cp docs/pi-handoff.md pi-bundle/README.md
+          (cd pi-bundle && sha256sum source.tar images/*.tar > SHA256SUMS)
+      - name: Upload verified ARM64 images and source
+        if: matrix.platform == 'linux/arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-offline-bundle
+          path: pi-bundle/
+          compression-level: 0
+          retention-days: 3
