@@ -53,6 +53,20 @@ def test_worker_walking_past_a_parked_machine_does_not_make_it_active():
     assert activity.update(elsewhere, 0.4, [machine, walked]) == []
 
 
+def test_movement_in_a_previously_occluded_patch_is_masked_until_seen_twice():
+    activity = MachineActivity(3, 0.02, 0.3)
+    machine = detected("excavator", (20, 20, 100, 100))
+    worker = detected("person", (20, 40, 50, 100))
+    occluded = np.zeros((120, 120, 3), dtype=np.uint8)
+    occluded[40:100, 20:50] = 200
+    assert activity.update(occluded, 0, [machine, worker]) == []
+    clear = np.zeros_like(occluded)
+    assert activity.update(clear, 0.2, [machine]) == []
+    moved = clear.copy()
+    moved[40:100, 20:50] = 150
+    assert activity.update(moved, 0.4, [machine]) == [machine]
+
+
 def test_machine_moving_behind_a_worker_is_still_active():
     activity = MachineActivity(3, 0.02, 0.3)
     machine = detected("excavator", (20, 20, 100, 100))

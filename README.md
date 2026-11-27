@@ -2,27 +2,67 @@
 
 Offline safety monitoring for construction sites on Raspberry Pi 5 camera nodes. Course project for EECE 490/690 (Path A).
 
-Each node runs one camera and the whole pipeline on its own CPU: the selected fine-tuned YOLOE-26n detector finds people and construction machines, a PPE detector checks helmets and vests on person crops, and a geometric layer checks restricted zones and danger zones around active machines. A confirmed violation becomes an event with three highlighted photos and a short clip, pushed over local Wi-Fi to a web app on the safety officer's phone. No internet, no server room, no tracking, no face recognition.
+Each camera node uses the fine-tuned YOLOE-26n detector to find people and
+construction equipment. The pipeline checks PPE on person crops and uses
+camera calibration and frame differencing to evaluate restricted zones and
+danger zones around active machines. Confirmed events are designed for
+officer review on a local hub with three photos and a short clip.
 
-The foundation and geometry layer are available for review. Geometry includes
-camera calibration, restricted polygons, machine activity and danger zones.
-The recorded-video replay path and synthetic scenarios have automated checks.
-See [the geometry guide](docs/geometry.md) for commands.
+## Run a recorded clip
 
-Field acceptance is pending. The project plan calls for distance errors within
-one metre on three tuning clips and a visual machine activity check on five.
-The team's shared Drive holds approved clips and detector weights. Calibration
-also needs independently known distances for each scene. See [the project plan](docs/PLAN.md)
-and [the footage rules](CONTRIBUTING.md#data-weights-and-footage).
+Use Python 3.11 and approved footage from the team's private storage. Put
+the detector export and its checksum manifest in `weights/`. The default
+configuration uses the 800 px NCNN export. For an ONNX export, install the
+`onnx` extra and pass its path with `--model`. Set `detector.input_size`
+in your local config to the input size in the export manifest.
 
-The pre-PPE software foundation is described in `docs/foundation.md`: recorded-video
-detection, an explicit stand-in evidence demo, the local event hub and upload queue,
-Docker setup, detector export checks and the unchanged PPE integration boundary.
-The [non-deployment verification report](docs/REPORT.md) records the detector
-export checks, geometry evidence and remaining evaluation inputs.
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[onnx]"
+python -m edge_camera.run --model weights/detector/export/yoloe26n_v2_800.onnx \
+  --video footage/input.mp4 --output data/recorded-run
+```
 
-See `docs/next-tasks.md` for the added components, audit fixes and independent
-tasks available while the PPE module is developed.
+On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
+Install the NCNN bindings for the default NCNN model. Use a fresh output folder
+for each run. The recorded runner writes `detections.jsonl` and `run.json`.
+Add `--camera-geometry configs/cameras/cam1.yaml` for frame-level zone facts.
+Use `--demo-event` to exercise the marked evidence workflow. It requires FFmpeg
+with `libx264`. [Geometry commands](docs/geometry.md)
+[Evidence and local hub setup](docs/foundation.md)
+
+## Verify the checkout
+
+Install FFmpeg with `libx264` for the evidence tests. The test extra matches the
+dependencies used by CI.
+
+```bash
+python -m pip install -e ".[dev,export-check]"
+python -m pytest
+ruff check .
+ruff format --check .
+```
+
+Run the hub with `uvicorn site_server.app:app` and check
+`http://127.0.0.1:8000/health`, or use `docker compose up --build` for the
+hub and self-hosted ntfy.
+
+## Verification status
+
+The recorded runner, geometry replay, evidence and hub have automated checks.
+The 800 px ONNX and NCNN exports matched 45 PyTorch detections on 20
+development images at IoU 0.90. The activity check produced identical flags
+before and after optimization across 1,060 development frames. Geometry field
+acceptance still needs independent ground measurements and fixed-view machine
+controls. The locked system evaluation needs the team's private truth, replay
+logs and independent episode review. [Verification report](docs/REPORT.md)
+[Activity benchmark](docs/benchmarks.md#machine-activity-workstation-benchmark)
+[Locked evaluation commands](eval/README.md)
+
+The consolidated node container and full capture-to-delivery runner are under
+review. [Docker PR #28](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/pull/28)
+[Full-node PR #29](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/pull/29)
 
 ## Documents
 
@@ -44,22 +84,6 @@ scripts/     calibration and zone tools
 tests/
 docs/
 ```
-
-## Quick start
-
-Install system FFmpeg with the `libx264` encoder before media tests or the evidence
-demo; `docs/foundation.md` covers setup and `FFMPEG_BINARY`. Detection-only mode
-does not need an encoder.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-pytest
-uvicorn site_server.app:app --reload   # http://127.0.0.1:8000/health
-```
-
-Datasets, weights and footage are not in this repo. See "Data, weights and footage" in `CONTRIBUTING.md`.
 
 ## Data attribution
 
