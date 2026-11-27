@@ -19,6 +19,25 @@ keremberke and SH17 YOLOv8n are the same network size (3.0 M parameters, 1.3 GFL
 
 For scale: the fine-tuned YOLOE-26n detector at 640 px takes 83 ms per frame in ONNX Runtime on the same laptop, and YOLO26n takes about 67 ms on the Pi 5 CPU with NCNN (doc 3.2). If the PPE models scale the same way, a nano candidate's batch of 8 crops costs about one detector pass on the Pi, and the detector plus PPE stay near the 200 ms a frame that 5 frames per second allows. This is an estimate until S1-8 measures it on the Pi.
 
+## Machine activity workstation benchmark
+
+Both implementations processed the same decoded frames and cached detector
+boxes with one OpenCV thread. The comparison alternated which implementation
+ran first on each frame. Timing covers the activity stage, including grayscale
+conversion. Video decoding and detector inference were outside the timer.
+
+| Input | Frames timed | Previous median | Optimized median |
+| --- | ---: | ---: | ---: |
+| Seven permitted development clips | 1,060 | 2.513 ms | 2.219 ms |
+| Synthetic 1080p parked equipment with clear machine boxes | 230 | 18.953 ms | 8.478 ms |
+| Synthetic 1080p parked equipment with overlapping workers | 230 | 22.827 ms | 22.505 ms |
+
+All activity flags matched, including 1,185 active flags from 1,192 machine
+box observations on the development clips. The two synthetic cases each
+contained three parked machines and were timed after a 30-frame warmup.
+These measurements apply to the workstation and exercise equivalent output
+with the current activity thresholds.
+
 ## Pi 5 bring-up (S1-7)
 
 | Model | Runtime | Input | ms per frame | RSS MB | Temp after 10 min |
