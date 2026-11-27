@@ -1,0 +1,63 @@
+# Combine with docker-compose.yml; .env.pi sets the Pi's actual LAN address.
+services:
+  hub:
+    image: site-safety-hub:pi
+    environment:
+      SITE_SAFETY_PUBLIC_URL: http://${PI_LAN_IP:?Set PI_LAN_IP in .env.pi}:8000
+  ntfy:
+    environment:
+      NTFY_BASE_URL: http://${PI_LAN_IP:?Set PI_LAN_IP in .env.pi}:8080
+  node-video: &node
+    profiles: [video]
+    image: site-safety-node:pi
+    build:
+      context: .
+      dockerfile: edge_camera/Dockerfile
+    entrypoint: [python, -m, edge_camera.node]
+    depends_on: [hub]
+    stop_grace_period: ${NODE_STOP_GRACE:-2m}
+    volumes:
+      - ./weights:/app/weights:ro
+      - ./configs:/app/configs:ro
+      - ./footage:/footage:ro
+      - node-data:/data
+    command:
+      - --video
+      - /footage/${NODE_VIDEO:-input.mp4}
+      - --config
+      - configs/${NODE_CONFIG:-default.yaml}
+      - --camera-id
+      - ${CAMERA_ID:-cam1}
+      - --output
+      - /data/runs
+      - --new-run
+      - --start-at
+      - ${CAPTURE_START:-}
+      - --hub-url
+      - http://hub:8000
+  node-usb:
+    <<: *node
+    profiles: [usb]
+    restart: unless-stopped
+    devices:
+      - ${VIDEO_DEVICE:-/dev/video0}:/dev/video0
+    command:
+      - --camera
+      - "0"
+      - --config
+      - configs/${NODE_CONFIG:-default.yaml}
+      - --camera-id
+      - ${CAMERA_ID:-cam1}
+      - --output
+      - /data/runs
+      - --new-run
+      - --hub-url
+      - http://hub:8000
+  uploader:
+    <<: *node
+    profiles: []
+    restart: unless-stopped
+    entrypoint: [python, -m, scripts.retry_uploads]
+    command: [--config, "configs/${NODE_CONFIG:-default.yaml}", --hub-url, "http://hub:8000", --watch]
+volumes:
+  node-data:

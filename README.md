@@ -26,6 +26,11 @@ tasks available while the PPE module is developed.
 
 ## Documents
 
+- [Full node and phone alerts](docs/full-node.md): run the existing PPE/geometry pipeline
+  on recorded video, USB or native Picamera2 input, collect evidence and upload it to
+  the local hub. Connected Docker profiles and physical-device acceptance steps are
+  included. The older `edge_camera.run` detection/demo command remains available.
+
 - `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`: the architecture, source of truth.
 - `docs/PLAN.md`: stages, tasks, owners, acceptance checks, milestones.
 - `AGENTS.md`: layout, commands, constraints and rules for AI coding agents.

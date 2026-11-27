@@ -1,5 +1,9 @@
 # Raspberry Pi preparation
 
+For the connected PPE/geometry service, use [Full node and phone alerts](full-node.md)
+and `compose.pi.yaml` together with the hub stack. The recorded detection/demo
+commands below remain available for diagnostics; they are not the full-node command.
+
 This is the S1-7 bring-up procedure, not a record of completed hardware tests.
 Use the project-specified Pi 5, 8 GB RAM, active cooling and 64-bit OS. Record
 the exact OS, Python version, power supply and cooling in the benchmark notes.
