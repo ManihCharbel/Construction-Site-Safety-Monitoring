@@ -2,6 +2,10 @@
 
 Offline safety monitoring for construction sites on Raspberry Pi 5 camera nodes. Course project for EECE 490/690 (Path A).
 
+The deployment target is a **4 GB Raspberry Pi 5**. Follow the
+[Pi setup and acceptance guide](docs/pi-setup.md) to measure memory and frame
+rate while the detector, PPE, evidence encoder and local delivery run together.
+
 Each node runs one camera and the whole pipeline on its own CPU: the selected fine-tuned YOLOE-26n detector finds people and construction machines, a PPE detector checks helmets and vests on person crops, and a geometric layer checks restricted zones and danger zones around active machines. A confirmed violation becomes an event with three highlighted photos and a short clip, pushed over local Wi-Fi to a web app on the safety officer's phone. No internet, no server room, no tracking, no face recognition.
 
 The foundation and geometry layer are available for review. Geometry includes

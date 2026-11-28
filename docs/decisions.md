@@ -42,6 +42,12 @@ Choices the doc leaves open. They are defaults so work can start, not D-numbers.
 
 ## Log
 
+### Pi 5 deployment memory
+
+The team is implementing on the available Raspberry Pi 5 with 4 GB RAM.
+Use this board for the one-hour hardware acceptance run. The original v2.3
+architecture lists 8 GB. See [Pi setup](pi-setup.md) for the measurements.
+
 ### D25 Test data: public hand-labeled datasets and internet videos (proposed)
 - Decision: the detector is trained on CS_Detection (machines; its few people pseudo-labelled), Construction-PPE (close-up people, missing people pseudo-labelled) and Construction_workers (workers at site distance). Machines are scored on the CS_Detection test split with its original labels, which is never used for training; recall is reported by object size. People are checked by eye on frames from the `tune` internet videos. Peru Construction is scored and reported but decides nothing (see "Peru Construction reported, not used to decide" below). Event-level metrics use internet construction videos whose licence allows reuse or whose owner gave permission; the team does not film staged video. Ground distances are estimated from objects of known size, with image-space zones as the fallback.
 - Why: a one-month course project cannot afford to draw boxes on hundreds of frames or to stage and film scenarios. CS_Detection shows machines and few people, so the people come from the two person datasets: Construction-PPE for people without PPE (about 26% of its heads have no helmet), Construction_workers for distance.
