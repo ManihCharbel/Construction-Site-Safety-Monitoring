@@ -40,7 +40,7 @@ inference. Measure encoding time on the actual Pi.
    ```
 
    This records median and p95 inference time, Linux process RSS and high-water
-   mark, available system RAM, swap use, cgroup v2 memory and OOM kills when
+   mark, available system RAM, swap use, cgroup memory and OOM kills when
    available, and CPU temperature. It loops a short input if necessary, but does not duplicate
    footage for evaluation or report a full-pipeline FPS number. Preserve its
    JSON outside Git and transcribe measured values with hardware details into
