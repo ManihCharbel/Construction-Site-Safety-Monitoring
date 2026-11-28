@@ -11,6 +11,7 @@ import logging
 import math
 import signal
 import time
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -23,6 +24,7 @@ from edge_camera.detector import ExportedDetector
 from edge_camera.event_evidence import EventEvidence
 from edge_camera.evidence import ffmpeg_binary
 from edge_camera.geometry import CameraGeometry
+from edge_camera.metrics import linux_metrics
 from edge_camera.pipeline import ModelJudge, NodePipeline
 from edge_camera.ppe_model import PPEModel
 from edge_camera.uploader import UploadQueue
@@ -38,23 +40,61 @@ def run_source(
     source_fps: float | None = None,
     seconds: float | None = None,
     delivery: DeliveryWorker | None = None,
+    profile: bool = False,
 ) -> dict:
     """Capture owns fresh BGR arrays; all evidence shares those frames, without copying crops."""
     if not live and (source_fps is None or not math.isfinite(source_fps) or source_fps <= 0):
         capture.release()
         raise ValueError("recorded video must have a valid frame rate")
+    streams = ExitStack()
     try:
         ffmpeg_binary()
         output.mkdir(parents=True, exist_ok=True)
-        stream = (output / "judgements.jsonl").open("x", encoding="utf-8")
+        stream = streams.enter_context((output / "judgements.jsonl").open("x", encoding="utf-8"))
+        metrics = (
+            streams.enter_context((output / "metrics.jsonl").open("x", encoding="utf-8"))
+            if profile
+            else None
+        )
     except BaseException:
-        capture.release()
+        try:
+            streams.close()
+        finally:
+            capture.release()
         raise
     evidence = EventEvidence(cfg, pipeline.alerts.clock_start, output, delivery)
     processed, index, next_time = 0, 0, 0.0
     began = time.perf_counter()
+    sampled_at, sampled_frames = began, 0
     interrupted = False
     delivery_started = False
+
+    def sample(now: float, phase: str) -> None:
+        nonlocal sampled_at, sampled_frames
+        if metrics is None:
+            return
+        metrics.write(
+            json.dumps(
+                {
+                    "phase": phase,
+                    "seconds": now - began,
+                    "processed_frames": processed,
+                    "interval_fps": (
+                        (processed - sampled_frames) / (now - sampled_at)
+                        if phase == "capture" and now > sampled_at
+                        else None
+                    ),
+                    "collecting_events": len(evidence.pending),
+                    "queued_clips": len(evidence.jobs),
+                    "encoder_waits": evidence.encoder_waits,
+                    **linux_metrics(),
+                }
+            )
+            + "\n"
+        )
+        metrics.flush()
+        sampled_at, sampled_frames = now, processed
+
     try:
         if delivery:
             delivery.start()
@@ -92,6 +132,8 @@ def run_source(
             )
             stream.flush()
             processed += 1
+            if metrics is not None and (now := time.perf_counter()) >= sampled_at + 1:
+                sample(now, "capture")
     except KeyboardInterrupt:
         interrupted = True
     finally:
@@ -99,8 +141,15 @@ def run_source(
             try:
                 capture.release()
             finally:
-                stream.close()
-                evidence.close()
+                try:
+                    try:
+                        if processed != sampled_frames:
+                            sample(time.perf_counter(), "capture")
+                    finally:
+                        evidence.close()
+                    sample(time.perf_counter(), "drained")
+                finally:
+                    streams.close()
         finally:
             if delivery_started:
                 delivery.close()
@@ -115,6 +164,7 @@ def run_source(
         "ppe_evaluated": True,
         "interrupted": interrupted,
         "events": evidence.written,
+        "encoder_waits": evidence.encoder_waits,
         "uploads_pending": len(list(delivery.queue.root.glob("*.json"))) if delivery else 0,
     }
     (output / "run.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -161,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
         "--new-run", action="store_true", help="create a unique child run directory"
     )
     parser.add_argument("--seconds", type=float, help="optional run duration")
+    parser.add_argument(
+        "--profile", action="store_true", help="sample resource use in metrics.jsonl"
+    )
     parser.add_argument(
         "--start-at",
         type=datetime.fromisoformat,
@@ -229,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
             source_fps=capture.get(cv2.CAP_PROP_FPS) if args.video else None,
             seconds=args.seconds,
             delivery=delivery,
+            profile=args.profile,
         )
     finally:
         signal.signal(signal.SIGTERM, previous)

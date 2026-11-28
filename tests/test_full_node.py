@@ -2,8 +2,10 @@ import copy
 import json
 import socket
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Event as ThreadEvent
 from threading import Thread
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -15,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from edge_camera.config import load_config
 from edge_camera.delivery import DeliveryWorker
-from edge_camera.event_evidence import Sample, clip_samples
+from edge_camera.event_evidence import EventEvidence, Sample, clip_samples
 from edge_camera.node import main, run_source
 from edge_camera.pipeline import NodePipeline
 from edge_camera.schema import Box, Detection, Event, PPEResult, PPEState
@@ -65,6 +67,48 @@ def cfg():
 
 def pipeline(cfg, judge=None):
     return NodePipeline(cfg, Detector(), judge or Judge(), None, "cam1", START)
+
+
+def test_profile_reports_capture_cadence_and_final_encoder_state(tmp_path, cfg):
+    summary = run_source(Capture(), pipeline(cfg), cfg, tmp_path, source_fps=10, profile=True)
+    samples = [json.loads(row) for row in (tmp_path / "metrics.jsonl").read_text().splitlines()]
+    assert samples[0]["phase"] == "capture" and samples[0]["interval_fps"] > 0
+    assert samples[-1]["phase"] == "drained"
+    assert samples[-1]["queued_clips"] == 0
+    assert samples[-1]["processed_frames"] == summary["processed_frames"]
+    assert "cgroup_peak_mb" in samples[-1]
+
+
+def test_slow_encoder_backpressures_completed_jobs_without_dropping_evidence(
+    tmp_path, cfg, monkeypatch
+):
+    cfg["node"]["max_queued_clips"] = 2
+    evidence = EventEvidence(cfg, START, tmp_path)
+    release, waiting = ThreadEvent(), ThreadEvent()
+
+    def encode(pending):
+        if pending == "first":
+            assert release.wait(5)
+        return pending
+
+    monkeypatch.setattr(evidence, "_write", encode)
+    monkeypatch.setattr("edge_camera.event_evidence.log.warning", lambda *_: waiting.set())
+    try:
+        with ThreadPoolExecutor(max_workers=1) as capture:
+            evidence._submit("first")
+            evidence._submit("second")
+            next_clip = capture.submit(evidence._submit, "third")
+            try:
+                assert waiting.wait(4)
+                assert len(evidence.jobs) == 2 and not next_clip.done()
+            finally:
+                release.set()
+            next_clip.result(timeout=4)
+    finally:
+        release.set()
+        evidence.close()
+    assert evidence.encoder_waits == 1
+    assert evidence.written == ["first", "second", "third"]
 
 
 def test_confirmed_ppe_creates_evidence_and_survives_offline_hub(tmp_path, cfg, monkeypatch):

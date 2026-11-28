@@ -55,7 +55,7 @@ Training runs in Colab or Kaggle, never on the Pi. Notebooks live in `training/`
 - **CPU budget:** about 5 processed frames per second per node, CPU only. YOLO26n at 640 px costs about 67 ms on the Pi 5 CPU with NCNN. One full-frame model per frame; PPE runs only on gated crops (cap 8 per frame, 256 px). INT8 NCNN models are used when their recall loss is within the limit set in `docs/PLAN.md` (S1-9). Distillation improves accuracy, not speed. An accelerator (AI HAT+) is a last resort, not a default.
 - **Offline.** Nothing may require internet at run time: no cloud APIs, no CDN assets in the web app, no Firebase. Hub pages must work served from the hub Pi over local Wi-Fi.
 - **No hardware video encoder** on the Pi 5. Encode clips only after a violation is confirmed, from a frame ring buffer.
-- **Memory:** 8 GB. Keep the full-resolution frame once; crops are views, not copies, where possible.
+- **Memory:** 4 GB Pi 5. Share full-resolution frames across stages and bound evidence and upload buffers. Use crop views where possible.
 - Everything must survive a power cut and restart on its own.
 
 ## Rules agents must follow

@@ -1,6 +1,7 @@
 import json
 import shutil
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 from threading import Event as ThreadEvent
 from urllib.error import HTTPError
@@ -9,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from edge_camera.schema import Event
-from edge_camera.uploader import UploadQueue
+from edge_camera.uploader import UPLOAD_CHUNK_BYTES, UploadQueue
 from site_server.app import create_app
 from site_server.notify import publish_pending
 from site_server.store import EventStore
@@ -81,6 +82,46 @@ def test_queue_keeps_conflicting_event_for_inspection(tmp_path, monkeypatch):
     monkeypatch.setattr(queue, "_send", conflict)
     assert "409" in queue.drain()[0]
     assert list(queue.root.glob("*.json"))
+
+
+def test_clip_upload_streams_through_the_hub_with_a_content_length(tmp_path, monkeypatch):
+    event, folder = prepare(tmp_path)
+    clip = folder / event.evidence.clip
+    original_clip = MP4 + b"x" * (2 * UPLOAD_CHUNK_BYTES)
+    clip.write_bytes(original_clip)
+    monkeypatch.setenv("SITE_SAFETY_MAX_FILE_BYTES", str(len(original_clip)))
+    queue = UploadQueue(tmp_path / "queue", "http://hub.invalid")
+    queue.enqueue(folder)
+
+    with TestClient(create_app(tmp_path / "hub", notifications=False)) as client:
+
+        def send(request, timeout):
+            chunks = list(request.data)
+            assert all(
+                isinstance(chunk, bytes) and len(chunk) <= UPLOAD_CHUNK_BYTES for chunk in chunks
+            )
+            assert int(request.get_header("Content-length")) == sum(map(len, chunks))
+            response = client.request(
+                request.method,
+                request.selector,
+                headers=dict(request.header_items()),
+                content=iter(chunks),
+            )
+            response.raise_for_status()
+            return nullcontext(response)
+
+        monkeypatch.setattr("edge_camera.uploader.urlopen", send)
+        assert queue.drain() == []
+        assert client.get(f"/events/{event.event_id}/files/{clip.name}").content == original_clip
+        endpoint = f"/events/{event.event_id}/clip"
+        for content, status in [
+            (original_clip, 200),
+            (original_clip[:-1] + b"!", 409),
+            (original_clip + b"!", 413),
+        ]:
+            response = client.put(endpoint, files={"file": (clip.name, content, "video/mp4")})
+            assert response.status_code == status
+        assert client.get(f"/events/{event.event_id}/files/{clip.name}").content == original_clip
 
 
 def test_ntfy_failure_retries_and_success_clears_outbox(tmp_path, monkeypatch):

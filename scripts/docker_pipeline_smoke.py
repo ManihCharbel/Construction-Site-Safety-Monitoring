@@ -166,12 +166,19 @@ def smoke(config: Path) -> None:
                     str(video),
                     "--output",
                     str(full_output),
+                    "--profile",
                 ]
             )
             == 0
         )
         summary = json.loads((full_output / "run.json").read_text())
         assert summary["ppe_evaluated"] is True and len(summary["events"]) == 1
+        measurements = [
+            json.loads(line) for line in (full_output / "metrics.jsonl").read_text().splitlines()
+        ]
+        assert measurements[-1]["phase"] == "drained"
+        assert measurements[-1]["encoder_waits"] == 0
+        print(json.dumps({"smoke_metrics": measurements[-1]}))
     print("PASS: manifests, PPE batches, NodePipeline votes/rules, H.264 evidence, detection CLI")
 
 

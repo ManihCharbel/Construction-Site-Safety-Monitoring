@@ -66,7 +66,8 @@ jobs:
         run: docker run --rm --network none site-safety-node:smoke
       - name: Check PPE pipeline and real event evidence with network disabled
         run: >-
-          docker run --rm --network none --entrypoint python site-safety-node:smoke
+          docker run --rm --network none --memory 3g --memory-swap 3g --cpus 4
+          --entrypoint python site-safety-node:smoke
           /app/scripts/docker_pipeline_smoke.py
       - name: Build ARM64 hub for offline transfer
         if: matrix.platform == 'linux/arm64'
