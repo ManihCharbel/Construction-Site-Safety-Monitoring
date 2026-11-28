@@ -2,6 +2,10 @@
 
 Offline safety monitoring for construction sites on Raspberry Pi 5 camera nodes. Course project for EECE 490/690 (Path A).
 
+The deployment target is a **4 GB Raspberry Pi 5**. Follow the
+[Pi setup and acceptance guide](docs/pi-setup.md) to measure memory and frame
+rate while the detector, PPE, evidence encoder and local delivery run together.
+
 Each node runs one camera and the whole pipeline on its own CPU: the selected fine-tuned YOLOE-26n detector finds people and construction machines, a PPE detector checks helmets and vests on person crops, and a geometric layer checks restricted zones and danger zones around active machines. A confirmed violation becomes an event with three highlighted photos and a short clip, pushed over local Wi-Fi to a web app on the safety officer's phone. No internet, no server room, no tracking, no face recognition.
 
 The foundation and geometry layer are available for review. Geometry includes
@@ -9,20 +13,22 @@ camera calibration, restricted polygons, machine activity and danger zones.
 The recorded-video replay path and synthetic scenarios have automated checks.
 See [the geometry guide](docs/geometry.md) for commands.
 
-Field acceptance is pending. The project plan calls for distance errors within
-one metre on three tuning clips and a visual machine activity check on five.
-The team's shared Drive holds approved clips and detector weights. Calibration
-also needs independently known distances for each scene. See [the project plan](docs/PLAN.md)
-and [the footage rules](CONTRIBUTING.md#data-weights-and-footage).
+Three simulated camera views passed the one-metre calibration check. Field
+acceptance still needs three fixed views with independent ground distances and
+labelled moving and parked machines. The recorded restricted-zone check saw
+entry and exit and produced two alerts during the same crossing.
 
 The pre-PPE software foundation is described in `docs/foundation.md`: recorded-video
 detection, an explicit stand-in evidence demo, the local event hub and upload queue,
 Docker setup, detector export checks and the unchanged PPE integration boundary.
-The [non-deployment verification report](docs/REPORT.md) records the detector
-export checks, geometry evidence and remaining evaluation inputs.
+The [verification report](docs/REPORT.md) gives the 640 and 800 px detector
+comparison, the off-the-shelf CHD helmet and vest results, and the geometry
+controls. The detector retraining decision is pending the 200-image review of
+the exact 1280 px pseudo-label set.
 
-See `docs/next-tasks.md` for the added components, audit fixes and independent
-tasks available while the PPE module is developed.
+See [the project plan](docs/PLAN.md) for acceptance criteria and
+[the footage rules](CONTRIBUTING.md#data-weights-and-footage) for handling the
+shared material.
 
 ## Documents
 
