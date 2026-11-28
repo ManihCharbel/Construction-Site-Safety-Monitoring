@@ -66,11 +66,13 @@ def write_clip(
     try:
         # MPEG-4 Part 2 (OpenCV mp4v) is not a dependable phone-browser codec.
         # Software H.264/yuv420p needs no Pi hardware encoder; faststart serves over HTTP.
+        threads = rules.get("clip_threads")
         command = [
             ffmpeg_binary(),
             "-hide_banner",
             "-loglevel",
             "error",
+            *(["-filter_threads", str(threads)] if threads is not None else []),
             "-y",
             "-f",
             "rawvideo",
@@ -87,6 +89,7 @@ def write_clip(
             "pad=ceil(iw/2)*2:ceil(ih/2)*2",
             "-c:v",
             "libx264",
+            *(["-threads", str(threads)] if threads is not None else []),
             "-preset",
             rules["clip_preset"],
             "-crf",
@@ -106,7 +109,8 @@ def write_clip(
                         if frame.shape[:2] != (h, w):
                             raise ValueError("clip dimensions changed")
                         # Fixed confirmation boxes are only for the explicit stand-in demo.
-                        process.stdin.write(highlight(frame, event.box, label).tobytes())
+                        image = highlight(frame, event.box, label)
+                        process.stdin.write(memoryview(np.ascontiguousarray(image)).cast("B"))
                 finally:
                     process.stdin.close()
                 status = process.wait()

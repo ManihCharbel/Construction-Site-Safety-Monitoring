@@ -79,6 +79,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "photos_per_event",
             "clip_crf",
             "clip_preset",
+            "clip_threads",
             "severity",
         }
     ),
@@ -202,6 +203,10 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
             raise ConfigError(f"rules.{key} must be non-negative")
     if not finite(rules["clip_crf"]) or not 0 <= rules["clip_crf"] <= 51:
         raise ConfigError("rules.clip_crf must be in [0, 51]")
+    if "clip_threads" in rules and (
+        type(rules["clip_threads"]) is not int or rules["clip_threads"] < 1
+    ):
+        raise ConfigError("rules.clip_threads must be a positive integer")
     presets = {
         "ultrafast",
         "superfast",

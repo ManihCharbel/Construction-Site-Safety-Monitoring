@@ -71,6 +71,7 @@ rules:                       # doc 2.6
   photos_per_event: 3
   clip_crf: 23              # software H.264 encoding after confirmation; lower means larger files
   clip_preset: veryfast
+  clip_threads: 2           # keep CPU capacity for inference during background evidence encoding
   severity:
     no_helmet: urgent
     in_machine_danger_zone: urgent
