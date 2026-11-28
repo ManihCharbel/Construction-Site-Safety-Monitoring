@@ -1,13 +1,17 @@
 # Raspberry Pi preparation
 
 This is the S1-7 bring-up procedure, not a record of completed hardware tests.
-Use the project-specified Pi 5, 8 GB RAM, active cooling and 64-bit OS. Record
-the exact OS, Python version, power supply and cooling in the benchmark notes.
+The deployment target is the Raspberry Pi 5 with 4 GB RAM. This supersedes the
+8 GB specification in architecture v2.3. Use an actively cooled board and
+[64-bit Raspberry Pi OS Lite](https://www.raspberrypi.com/software/operating-systems/).
+Record the exact OS, Python version, power supply and cooling in the benchmark notes.
 Training and model conversion run on a separate machine.
 
 Install the OS `ffmpeg` package with `libx264` before evidence encoding. There is
 no hardware-encoder dependency. `rules.clip_crf` and `rules.clip_preset` control
-software H.264 quality/speed; measure encoding time on the actual Pi.
+software H.264 quality/speed. The default `rules.clip_threads: 2` bounds the
+encoder and filter thread counts so clip encoding can share the CPU with
+inference. Measure encoding time on the actual Pi.
 
 1. Install the OS and camera utilities, enable the camera and verify the camera
    using the OS's supplied preview tool. Verify local Wi-Fi with internet off.
@@ -28,8 +32,9 @@ software H.264 quality/speed; measure encoding time on the actual Pi.
      --output /path/to/new-benchmark.json
    ```
 
-   This records median and p95 inference time plus sampled Linux RSS and CPU
-   temperature. It loops a short input if necessary, but does not duplicate
+   This records median and p95 inference time, Linux process RSS and high-water
+   mark, available system RAM, swap use, cgroup v2 memory and OOM kills when
+   available, and CPU temperature. It loops a short input if necessary, but does not duplicate
    footage for evaluation or report a full-pipeline FPS number. Preserve its
    JSON outside Git and transcribe measured values with hardware details into
    `docs/benchmarks.md`. Do not substitute a laptop result for a Pi measurement.
@@ -40,6 +45,18 @@ software H.264 quality/speed; measure encoding time on the actual Pi.
    buzzer, ARM64 node container, power-cycle acceptance and the integrated
    one-hour run remain S2-7/S4 deliverables.
 
-No kit has been ordered, hardware setting changed, or benchmark value invented
-by adding these instructions. Record the actual order and delivery details in
-the existing decision entry when the team has them.
+## 4 GB acceptance run
+
+- Start with one camera and the current FP32 NCNN detector and CHD crop model.
+  Keep the configured input sizes, 5 FPS target and evidence windows for the
+  baseline. Measure again if you change the source resolution, especially for
+  crowd scenes and small workers. Calibrate geometry at the capture resolution.
+- Run the integrated node for an hour with representative PPE load and several
+  clips encoding and uploading. Record interval FPS, peak node RSS, available
+  system RAM, swap growth, temperatures, and queue recovery during a local
+  network interruption. In Docker, container peak memory includes the FFmpeg
+  child process. Use host `vcgencmd get_throttled` for throttling, and run the
+  hub and ntfy during the check if they will share the same Pi.
+- Record the results in [benchmarks](benchmarks.md). The 4 GB build still needs
+  this hardware run to establish whether it sustains the 5 FPS target without
+  memory pressure or thermal throttling.

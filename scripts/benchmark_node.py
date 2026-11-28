@@ -14,19 +14,7 @@ import cv2
 
 from edge_camera.config import load_config
 from edge_camera.detector import ExportedDetector
-
-
-def linux_metrics() -> dict:
-    result = {"rss_mb": None, "temperature_c": None}
-    status = Path("/proc/self/status")
-    if status.exists():
-        for line in status.read_text().splitlines():
-            if line.startswith("VmRSS:"):
-                result["rss_mb"] = int(line.split()[1]) / 1024
-    temperature = Path("/sys/class/thermal/thermal_zone0/temp")
-    if temperature.exists():
-        result["temperature_c"] = float(temperature.read_text()) / 1000
-    return result
+from edge_camera.metrics import linux_metrics
 
 
 def main(argv: list[str] | None = None) -> int:

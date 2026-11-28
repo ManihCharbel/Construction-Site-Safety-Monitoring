@@ -37,12 +37,9 @@ def letterbox(frame: np.ndarray, size: int) -> tuple[np.ndarray, float, int, int
         cv2.BORDER_CONSTANT,
         value=(114, 114, 114),
     )
-    return (
-        np.ascontiguousarray(padded[:, :, ::-1].transpose(2, 0, 1), dtype=np.float32) / 255,
-        scale,
-        left,
-        top,
-    )
+    tensor = np.ascontiguousarray(padded[:, :, ::-1].transpose(2, 0, 1), dtype=np.float32)
+    tensor /= 255
+    return tensor, scale, left, top
 
 
 def suppress(rows: np.ndarray, threshold: float, limit: int, agnostic: bool) -> np.ndarray:
@@ -124,7 +121,11 @@ class ExportedDetector:
             else [self.path]
         ):
             expected = self.meta.get("sha256", {}).get(file.name)
-            if not expected or hashlib.sha256(file.read_bytes()).hexdigest() != expected:
+            if not expected:
+                raise ValueError(f"model checksum missing or mismatched: {file.name}")
+            with file.open("rb") as stream:
+                actual = hashlib.file_digest(stream, "sha256").hexdigest()
+            if actual != expected:
                 raise ValueError(f"model checksum missing or mismatched: {file.name}")
         self.names = self.meta["names"]
         if (

@@ -8,13 +8,18 @@ import sqlite3
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
+from typing import BinaryIO
 
 from edge_camera.schema import Event
 
 
 class Conflict(ValueError):
     pass
+
+
+FILE_CHUNK_BYTES = 64 * 1024
 
 
 class EventStore:
@@ -70,25 +75,35 @@ class EventStore:
 
     @staticmethod
     def _file(path: Path, content: bytes) -> None:
+        EventStore._file_stream(path, BytesIO(content))
+
+    @staticmethod
+    def _file_stream(path: Path, content: BinaryIO) -> None:
         if path.exists():
-            if path.read_bytes() != content:
-                raise Conflict("evidence name already has different content")
+            with path.open("rb") as previous:
+                while chunk := content.read(FILE_CHUNK_BYTES):
+                    if previous.read(len(chunk)) != chunk:
+                        raise Conflict("evidence name already has different content")
+                if previous.read(1):
+                    raise Conflict("evidence name already has different content")
             return
         descriptor, name = tempfile.mkstemp(prefix=".upload-", dir=path.parent)
         temporary = Path(name)
         try:
             with os.fdopen(descriptor, "wb") as out:
-                out.write(content)
+                while chunk := content.read(FILE_CHUNK_BYTES):
+                    out.write(chunk)
                 out.flush()
                 os.fsync(out.fileno())
             temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)
 
-    def save_clip(self, event: Event, content: bytes) -> None:
+    def save_clip(self, event: Event, content: bytes | BinaryIO) -> None:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            self._file(self.root / event.event_id / event.evidence.clip, content)
+            stream = BytesIO(content) if isinstance(content, bytes) else content
+            self._file_stream(self.root / event.event_id / event.evidence.clip, stream)
 
     def pending_notifications(self) -> list[Event]:
         with self.connect() as db:
