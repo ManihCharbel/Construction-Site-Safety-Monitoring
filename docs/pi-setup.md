@@ -8,6 +8,9 @@ This is the S1-7 bring-up procedure, not a record of completed hardware tests.
 The deployment target is the Raspberry Pi 5 with 4 GB RAM. This supersedes the
 8 GB specification in architecture v2.3. Use an actively cooled board and
 [64-bit Raspberry Pi OS Lite](https://www.raspberrypi.com/software/operating-systems/).
+For the native Python 3.11 path, including Picamera2, use the Bookworm (Legacy)
+Lite image so the interpreter matches the OS camera packages. The container
+supplies its own Python 3.11 runtime.
 Record the exact OS, Python version, power supply and cooling in the benchmark notes.
 Training and model conversion run on a separate machine.
 
