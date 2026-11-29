@@ -31,7 +31,7 @@ make it compatible. The earlier local Vinayakmane files are not this bundle.
 
 ## Run on the Pi
 
-Prepare 64-bit Raspberry Pi OS and Docker before the offline test. Then, from
+Prepare 64-bit Raspberry Pi OS Lite and Docker on the 4 GB Pi 5 before the offline test. Then, from
 the downloaded bundle directory:
 
 ```bash
@@ -68,8 +68,9 @@ a local Compose override when testing zones.
 - Disconnect and restore Wi-Fi; restart the node and hub; verify pending events
   arrive and existing evidence survives. Test an actual power cut on the Pi.
 - Measure full-pipeline FPS, memory, temperature, clip encoding time and delivery
-  delay on the Pi, then complete the planned long run. Record actual results in
-  `docs/benchmarks.md`. Synthetic tests and emulation do not establish these.
+  delay on the Pi. Use `--profile` on the full node and review interval FPS and
+  encoder waits in `metrics.jsonl`. Follow the [4 GB acceptance run](pi-setup.md#4-gb-acceptance-run)
+  and record the results in `docs/benchmarks.md`.
 - Complete measured ground calibration, parked/moving-machine controls, locked
   evaluation and independent review described in [the verification report](REPORT.md).
 
