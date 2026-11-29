@@ -21,6 +21,13 @@ For scale: the fine-tuned YOLOE-26n detector at 640 px takes 83 ms per frame in 
 
 ## Pi 5 bring-up (S1-7)
 
+The project targets a Pi 5 with 4 GB RAM. On a development PC,
+`tracemalloc` measured 64.001 MiB of peak Python allocation when building the
+previous multipart body for a 32 MiB clip, and 0.135 MiB when consuming the
+streaming body. These numbers cover request-body construction and exclude OS
+and HTTP socket buffers. PPE preprocessing changes returned identical scores
+on the 52 labelled video frames and 200 external images in [the verification report](REPORT.md).
+
 | Model | Runtime | Input | ms per frame | RSS MB | Temp after 10 min |
 |---|---|---|---|---|---|
 | YOLO26n COCO | NCNN | 640 | | | |
@@ -43,3 +50,14 @@ For scale: the fine-tuned YOLOE-26n detector at 640 px takes 83 ms per frame in 
 
 | Node | Mean FPS | Min FPS | Peak RSS MB | Max temp | Throttled | Events | Clip encode ms (median) |
 |---|---|---|---|---|---|---|---|
+
+### Development container check
+
+The full node processed 259 frames from a 1080p development recording with the
+800 px NCNN detector and CHD PPE on an x86 Linux host. The container had a 3 GiB
+memory limit, four CPU equivalents and networking disabled. It produced eight
+events with three photos and a playable clip apiece. Peak Python process RSS
+was 701 MiB, and the encoder queue applied backpressure once without losing
+evidence. Recorded processing plus shutdown averaged 1.68 FPS on this host.
+The test exercised offline evidence and transient load. Use the actual 4 GB Pi
+with its camera for the one-hour throughput, thermal and delivery measurements.

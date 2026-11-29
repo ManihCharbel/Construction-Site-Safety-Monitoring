@@ -66,6 +66,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "operator_inside_fraction",
             "operator_foot_band",
             "calibration_min_spread",
+            "calibration_max_distance_error_m",
             "use_image_space_zones",
             "danger_radius_m",
         }
@@ -79,11 +80,21 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "photos_per_event",
             "clip_crf",
             "clip_preset",
+            "clip_threads",
             "severity",
         }
     ),
     "delivery": frozenset({"hub_url", "ntfy_url", "ntfy_topic", "queue_dir", "retry_seconds"}),
-    "node": frozenset({"target_fps", "buzzer_gpio", "evidence_dir"}),
+    "node": frozenset(
+        {
+            "target_fps",
+            "buzzer_gpio",
+            "evidence_dir",
+            "camera_size",
+            "max_pending_events",
+            "max_queued_clips",
+        }
+    ),
     # Read only by training/; optional for nodes.
     "pseudo_label": frozenset(
         {
@@ -182,6 +193,14 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
             raise ConfigError(f"geometry.{key} must be in ({low}, {high}]")
     if not finite(geometry["operator_foot_band"]) or not 0 <= geometry["operator_foot_band"] < 1:
         raise ConfigError("geometry.operator_foot_band must be in [0, 1)")
+    if not isinstance(geometry.get("use_image_space_zones"), bool):
+        raise ConfigError("geometry.use_image_space_zones must be true or false")
+    if "calibration_max_distance_error_m" in geometry:
+        limit = geometry["calibration_max_distance_error_m"]
+        if not finite(limit) or limit <= 0:
+            raise ConfigError(
+                "geometry.calibration_max_distance_error_m must be positive and finite"
+            )
 
     for key in ("confidence", "nms_iou"):
         if key in detector and (not finite(detector[key]) or not 0 <= detector[key] <= 1):
@@ -197,11 +216,28 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
             raise ConfigError(f"detector.{key} must be a positive integer")
     if not finite(cfg["node"]["target_fps"]) or cfg["node"]["target_fps"] <= 0:
         raise ConfigError("node.target_fps must be positive")
+    size = cfg["node"].get("camera_size")
+    if (
+        not isinstance(size, list)
+        or len(size) != 2
+        or any(not isinstance(v, int) or isinstance(v, bool) or v < 1 for v in size)
+    ):
+        raise ConfigError("node.camera_size must contain positive width and height")
+    pending = cfg["node"].get("max_pending_events")
+    if not isinstance(pending, int) or isinstance(pending, bool) or pending < 1:
+        raise ConfigError("node.max_pending_events must be a positive integer")
+    queued = cfg["node"].get("max_queued_clips", pending)
+    if type(queued) is not int or queued < 1:
+        raise ConfigError("node.max_queued_clips must be a positive integer")
     for key in ("clip_before_seconds", "clip_after_seconds"):
         if not finite(rules[key]) or rules[key] < 0:
             raise ConfigError(f"rules.{key} must be non-negative")
     if not finite(rules["clip_crf"]) or not 0 <= rules["clip_crf"] <= 51:
         raise ConfigError("rules.clip_crf must be in [0, 51]")
+    if "clip_threads" in rules and (
+        type(rules["clip_threads"]) is not int or rules["clip_threads"] < 1
+    ):
+        raise ConfigError("rules.clip_threads must be a positive integer")
     presets = {
         "ultrafast",
         "superfast",

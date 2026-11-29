@@ -2,6 +2,7 @@
 
 --demo-event explicitly requests the S0-4a no_helmet stand-in. It is NOT PPE
 inference. All demo media is visibly watermarked; no worker history is kept.
+--geometry-events enables confirmed zone alerts when camera geometry is supplied.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from edge_camera.config import load_config
 from edge_camera.detector import Detector, ExportedDetector
 from edge_camera.evidence import ffmpeg_binary, write_clip, write_photos
 from edge_camera.geometry import CameraGeometry, GeometryMonitor
+from edge_camera.recorded_alerts import RecordedZoneAlerts
 from edge_camera.schema import Event, EventType, Evidence, Severity
 
 if TYPE_CHECKING:
@@ -42,11 +44,17 @@ def run_video(
     start: datetime | None = None,
     queue: UploadQueue | None = None,
     camera_geometry: CameraGeometry | None = None,
+    geometry_events: bool = False,
 ) -> dict:
     if not math.isfinite(demo_at) or demo_at < 0:
         raise ValueError("demo time must be non-negative")
-    if demo_event:
+    if geometry_events and (camera_geometry is None or demo_event):
+        raise ValueError("geometry events need camera geometry and cannot run in demo mode")
+    if geometry_events and queue is not None and start is None:
+        raise ValueError("uploading recorded geometry events requires the video capture start time")
+    if geometry_events or demo_event:
         ffmpeg_binary()  # Fail before producing partial evidence if the encoder is missing.
+    if demo_event:
         camera_id = "demo-" + camera_id
     start = start or datetime.now(UTC)
     if start.tzinfo is None:
@@ -63,6 +71,11 @@ def run_video(
     if fps <= 0:
         cap.release()
         raise ValueError("node.target_fps must be positive")
+    zone_alerts = (
+        RecordedZoneAlerts(camera_geometry, cfg, camera_id, start, output, fps, queue)
+        if geometry_events and camera_geometry is not None
+        else None
+    )
     before, after = cfg["rules"]["clip_before_seconds"], cfg["rules"]["clip_after_seconds"]
     output.mkdir(parents=True, exist_ok=True)
     # A run owns its log; refusing overwrite also prevents accidental demo evidence reuse.
@@ -103,6 +116,8 @@ def run_video(
                 if monitor is not None:
                     result = monitor.evaluate(frame, seconds, detections)
                     record.update(result.to_record(image_space=monitor.camera.image_space))
+                    if zone_alerts is not None:
+                        zone_alerts.step(seconds, frame, detections, result)
                 stream.write(json.dumps(record) + "\n")
                 if demo_event:
                     ring.append(frame)
@@ -125,7 +140,12 @@ def run_video(
                 if selected_at is not None and seconds >= selected_at + after:
                     break
     finally:
-        cap.release()
+        try:
+            cap.release()
+        finally:
+            # Confirmed zone events keep their evidence even when the loop fails or is stopped.
+            if zone_alerts is not None:
+                zone_alerts.flush()
     event = None
     encode_ms = None
     if not processed:
@@ -164,6 +184,8 @@ def run_video(
         "clip_encode_ms": encode_ms,
         "ppe_evaluated": False,
     }
+    if zone_alerts is not None:
+        summary["geometry_events"] = zone_alerts.written
     (output / "run.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     if demo_event and event is None:
         raise ValueError("no person found at or after demo time; no stand-in event created")
@@ -177,11 +199,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--camera-id", default="cam1")
+    parser.add_argument("--start-at", type=datetime.fromisoformat, help="Capture time and zone")
     parser.add_argument("--camera-geometry", type=Path, help="Evaluate zones using camera YAML")
-    parser.add_argument("--demo-event", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--demo-event", action="store_true")
+    modes.add_argument("--geometry-events", action="store_true")
     parser.add_argument("--demo-at", type=float, default=3.0)
     parser.add_argument("--upload", action="store_true")
     args = parser.parse_args(argv)
+    if args.geometry_events and args.camera_geometry is None:
+        parser.error("--geometry-events requires --camera-geometry")
+    if args.start_at is not None and args.start_at.tzinfo is None:
+        parser.error("--start-at needs an explicit time zone")
+    if args.geometry_events and args.upload and args.start_at is None:
+        parser.error("--upload with --geometry-events requires --start-at")
     logging.basicConfig(level=logging.INFO)
     cfg = load_config(args.config)
     camera = (
@@ -207,8 +238,10 @@ def main(argv: list[str] | None = None) -> int:
         detector,
         demo_event=args.demo_event,
         demo_at=args.demo_at,
+        start=args.start_at,
         queue=queue,
         camera_geometry=camera,
+        geometry_events=args.geometry_events,
     )
     print(json.dumps(result, indent=2))
     return 0

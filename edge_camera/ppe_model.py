@@ -32,8 +32,10 @@ class PPEModel:
         self.path = Path(model)
         self.meta = json.loads(self.path.with_suffix(".json").read_text(encoding="utf-8"))
         expected = self.meta.get("sha256")
-        if expected and hashlib.sha256(self.path.read_bytes()).hexdigest() != expected:
-            raise ValueError(f"PPE model checksum mismatch: {self.path.name}")
+        if expected:
+            with self.path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                    raise ValueError(f"PPE model checksum mismatch: {self.path.name}")
         self.names = self.meta["names"]
         self.items = item_names(self.names, self.meta["classes"])
         self.size = self.meta["input_size"]
@@ -51,45 +53,53 @@ class PPEModel:
         if not images:
             return []
         size = size or self.size
-        prepared = [letterbox(img, size) for img in images]
-        tensors = np.stack([p[0] for p in prepared])
-        outputs = []
-        step = self.fixed_batch or len(tensors)
-        for start in range(0, len(tensors), step):
-            chunk = tensors[start : start + step]
-            pad = step - len(chunk) if self.fixed_batch else 0
-            if pad:
-                chunk = np.concatenate([chunk, np.zeros((pad, *chunk.shape[1:]), chunk.dtype)])
-            out = self.session.run([self.meta["output_name"]], {self.meta["input_name"]: chunk})[0]
-            outputs.extend(out[: len(chunk) - pad])
         results = []
-        for out, (_, scale, left, top), img in zip(outputs, prepared, images, strict=True):
-            # Only the model's own class scores: a segmentation head's 32 mask coefficients follow.
-            anchors = out.T[:, : 4 + len(self.names)]
-            cls = anchors[:, 4:].argmax(axis=1)
-            score = anchors[np.arange(len(anchors)), cls + 4]
-            keep = score >= FLOOR
-            xywh = anchors[keep, :4]
-            rows = np.column_stack(
-                (
-                    xywh[:, :2] - xywh[:, 2:] / 2,
-                    xywh[:, :2] + xywh[:, 2:] / 2,
-                    score[keep],
-                    cls[keep],
-                )
-            )
-            rows = suppress(rows, self.nms_iou, 100, agnostic=False) if len(rows) else rows
-            h, w = img.shape[:2]
-            boxes = []
-            for x1, y1, x2, y2, s, c in rows:
-                item = self.items.get(int(c))
-                if item is None:
-                    continue
-                bx1, bx2 = np.clip((np.array([x1, x2]) - left) / scale, 0, w)
-                by1, by2 = np.clip((np.array([y1, y2]) - top) / scale, 0, h)
-                if bx2 > bx1 and by2 > by1:
-                    boxes.append(
-                        PPEBox(item, Box(float(bx1), float(by1), float(bx2), float(by2)), float(s))
-                    )
-            results.append(boxes)
+        step = self.fixed_batch or len(images)
+        tensors = np.empty((step, 3, size, size), dtype=np.float32)
+        for start in range(0, len(images), step):
+            chunk = images[start : start + step]
+            placements = []
+            for i, img in enumerate(chunk):
+                tensors[i], scale, left, top = letterbox(img, size)
+                placements.append((scale, left, top))
+            if len(chunk) < step:
+                tensors[len(chunk) :] = 0
+            out = self.session.run([self.meta["output_name"]], {self.meta["input_name"]: tensors})[
+                0
+            ]
+            for row, placement, img in zip(out[: len(chunk)], placements, chunk, strict=True):
+                results.append(self._boxes(row, placement, img.shape[:2]))
         return results
+
+    def _boxes(
+        self, out: np.ndarray, placement: tuple[float, int, int], shape: tuple[int, int]
+    ) -> list[PPEBox]:
+        scale, left, top = placement
+        # Only the model's own class scores: a segmentation head's 32 mask coefficients follow.
+        anchors = out.T[:, : 4 + len(self.names)]
+        cls = anchors[:, 4:].argmax(axis=1)
+        score = anchors[np.arange(len(anchors)), cls + 4]
+        keep = score >= FLOOR
+        xywh = anchors[keep, :4]
+        rows = np.column_stack(
+            (
+                xywh[:, :2] - xywh[:, 2:] / 2,
+                xywh[:, :2] + xywh[:, 2:] / 2,
+                score[keep],
+                cls[keep],
+            )
+        )
+        rows = suppress(rows, self.nms_iou, 100, agnostic=False) if len(rows) else rows
+        h, w = shape
+        boxes = []
+        for x1, y1, x2, y2, s, c in rows:
+            item = self.items.get(int(c))
+            if item is None:
+                continue
+            bx1, bx2 = np.clip((np.array([x1, x2]) - left) / scale, 0, w)
+            by1, by2 = np.clip((np.array([y1, y2]) - top) / scale, 0, h)
+            if bx2 > bx1 and by2 > by1:
+                boxes.append(
+                    PPEBox(item, Box(float(bx1), float(by1), float(bx2), float(by2)), float(s))
+                )
+        return boxes
