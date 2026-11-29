@@ -83,6 +83,20 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
             raise HTTPException(422, "empty evidence file")
         return bytes(content)
 
+    async def validate_clip(event: Event, file: UploadFile) -> None:
+        if file.filename != event.evidence.clip:
+            raise HTTPException(422, "clip filename differs from event")
+        size = file.size
+        if size is None:
+            size = await asyncio.to_thread(file.file.seek, 0, os.SEEK_END)
+            await file.seek(0)
+        if size > max_bytes:
+            raise HTTPException(413, "evidence file too large")
+        header = await file.read(12)
+        if len(header) < 12 or header[4:8] != b"ftyp":
+            raise HTTPException(422, "clip must be MP4")
+        await file.seek(0)
+
     @app.post("/events")
     async def receive(
         event: Annotated[str, Form()],
@@ -118,19 +132,18 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
             if not content.startswith(b"\xff\xd8\xff"):
                 raise HTTPException(422, "photos must be JPEG")
             contents[photo.filename] = content
-        clip_content = await read_file(clip) if clip is not None else None
-        if clip_content is not None and (
-            clip.filename != parsed.evidence.clip
-            or len(clip_content) < 12
-            or clip_content[4:8] != b"ftyp"
-        ):
-            raise HTTPException(422, "clip must match the declared MP4")
         try:
-            created = get_store().save(parsed, contents)
-            if clip_content is not None:
-                get_store().save_clip(parsed, clip_content)
+            if clip is not None:
+                await validate_clip(parsed, clip)
+            store = get_store()
+            created = await asyncio.to_thread(store.save, parsed, contents)
+            if clip is not None:
+                await asyncio.to_thread(store.save_clip, parsed, clip.file)
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from exc
+        finally:
+            if clip is not None:
+                await clip.close()
         return {
             "event_id": parsed.event_id,
             "created": created,
@@ -148,15 +161,13 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
     @app.put("/events/{event_id}/clip")
     async def upload_clip(event_id: str, file: Annotated[UploadFile, File()]) -> dict:
         event = require_event(event_id)
-        if file.filename != event.evidence.clip:
-            raise HTTPException(422, "clip filename differs from event")
-        content = await read_file(file)
-        if len(content) < 12 or content[4:8] != b"ftyp":
-            raise HTTPException(422, "clip must be MP4")
         try:
-            get_store().save_clip(event, content)
+            await validate_clip(event, file)
+            await asyncio.to_thread(get_store().save_clip, event, file.file)
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from exc
+        finally:
+            await file.close()
         return {"event_id": event_id, "clip_pending": False}
 
     @app.post("/events/{event_id}/clip")

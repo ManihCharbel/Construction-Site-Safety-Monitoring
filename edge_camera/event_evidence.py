@@ -4,6 +4,7 @@ from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from logging import getLogger
 from pathlib import Path
 
 import cv2
@@ -13,6 +14,8 @@ from edge_camera.delivery import DeliveryWorker
 from edge_camera.evidence import write_clip, write_photos
 from edge_camera.pipeline import FrameResult
 from edge_camera.schema import Box, Event
+
+log = getLogger(__name__)
 
 
 @dataclass
@@ -57,9 +60,12 @@ class EventEvidence:
     pending: dict[str, Pending] = field(default_factory=dict, init=False)
     jobs: list[Future] = field(default_factory=list, init=False)
     written: list[str] = field(default_factory=list, init=False)
+    encoder_waits: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="evidence")
+        settings = self.cfg["node"]
+        self.max_queued_clips = settings.get("max_queued_clips", settings["max_pending_events"])
 
     def _check_jobs(self) -> None:
         for job in tuple(self.jobs):
@@ -67,12 +73,23 @@ class EventEvidence:
                 self.written.append(job.result())  # Encoding failures must never be silent.
                 self.jobs.remove(job)
 
+    def _submit(self, pending: Pending) -> None:
+        self._check_jobs()
+        if len(self.jobs) >= self.max_queued_clips:
+            # Buffers for still-collecting events overlap in time. Completed jobs can
+            # pin disjoint histories, so bound that queue separately from event count.
+            self.encoder_waits += 1
+            log.warning("evidence encoder backlog reached %d clips; waiting", self.max_queued_clips)
+            self.jobs[0].result()
+            self._check_jobs()
+        self.jobs.append(self.writer.submit(self._write, pending))
+
     def step(self, result: FrameResult, frame: np.ndarray) -> None:
         self._check_jobs()
         t = result.t
         for key, pending in tuple(self.pending.items()):
             if pending.deadline < t - 1e-9:
-                self.jobs.append(self.writer.submit(self._write, pending))
+                self._submit(pending)
                 del self.pending[key]
         before = self.cfg["rules"]["clip_before_seconds"]
         while self.ring and self.ring[0].time < t - before - 1e-9:
@@ -136,7 +153,7 @@ class EventEvidence:
     def close(self) -> None:
         try:
             for pending in self.pending.values():
-                self.jobs.append(self.writer.submit(self._write, pending))
+                self._submit(pending)
             self.pending.clear()
             self.writer.shutdown(wait=True)
             self._check_jobs()

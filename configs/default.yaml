@@ -72,6 +72,7 @@ rules:                       # doc 2.6
   photos_per_event: 3
   clip_crf: 23              # software H.264 encoding after confirmation; lower means larger files
   clip_preset: veryfast
+  clip_threads: 2           # keep CPU capacity for inference during background evidence encoding
   severity:
     no_helmet: urgent
     in_machine_danger_zone: urgent
@@ -89,6 +90,7 @@ node:
   target_fps: 5
   camera_size: [1280, 720]  # capture resolution for USB/native Picamera2
   max_pending_events: 32    # bounds evidence collection plus queued encoding jobs
+  max_queued_clips: 2       # wait for the encoder at this backlog to bound retained raw frames
   buzzer_gpio: 18
   evidence_dir: /data/evidence
 
