@@ -8,11 +8,12 @@ import sqlite3
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
 from typing import BinaryIO
 
-from edge_camera.schema import Event
+from edge_camera.schema import Event, EventType
 
 
 class Conflict(ValueError):
@@ -47,6 +48,63 @@ class EventStore:
         with self.connect() as db:
             row = db.execute("SELECT payload FROM events WHERE id=?", (event_id,)).fetchone()
         return Event.from_dict(json.loads(row[0])) if row else None
+
+    def review_status(self, event_id: str) -> str:
+        with self.connect() as db:
+            row = db.execute("SELECT status FROM events WHERE id=?", (event_id,)).fetchone()
+        return row[0] if row else "new"
+
+    def review(self, event_id: str, status: str) -> bool:
+        with self.connect() as db:
+            result = db.execute("UPDATE events SET status=? WHERE id=?", (status, event_id))
+            return result.rowcount == 1
+
+    def history(
+        self,
+        *,
+        camera: str,
+        event_type: EventType | None,
+        day: date | None,
+        status: str,
+        limit: int,
+        offset: int,
+    ) -> list[tuple[Event, str]]:
+        clauses = ["1=1"]
+        values = []
+        for condition, value in (
+            ("json_extract(payload, '$.camera_id')=?", camera),
+            ("json_extract(payload, '$.type')=?", event_type),
+            ("status=?", status),
+        ):
+            if value:
+                clauses.append(condition)
+                values.append(value)
+        timestamp = "julianday(json_extract(payload, '$.confirmed_at'))"
+        if day is not None:
+            clauses.append("date(json_extract(payload, '$.confirmed_at'))=?")
+            values.append(day.isoformat())
+        with self.connect() as db:
+            rows = db.execute(
+                f"SELECT payload,status FROM events WHERE {' AND '.join(clauses)} "
+                f"ORDER BY {timestamp} DESC,id DESC LIMIT ? OFFSET ?",
+                (*values, limit, offset),
+            ).fetchall()
+        return [(Event.from_dict(json.loads(row[0])), row[1]) for row in rows]
+
+    def dashboard_counts(self, start: datetime, end: datetime) -> list[tuple[str, str, str, int]]:
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT json_extract(payload, '$.camera_id') AS camera,
+                          json_extract(payload, '$.type') AS kind,
+                          date(json_extract(payload, '$.confirmed_at')) AS day,
+                          count(*) AS total
+                   FROM events
+                   WHERE julianday(json_extract(payload, '$.confirmed_at')) >= julianday(?)
+                     AND julianday(json_extract(payload, '$.confirmed_at')) < julianday(?)
+                   GROUP BY day, camera, kind ORDER BY day DESC, camera, kind""",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [(row["camera"], row["kind"], row["day"], row["total"]) for row in rows]
 
     def save(self, event: Event, photos: dict[str, bytes]) -> bool:
         expected = {
