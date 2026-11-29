@@ -8,7 +8,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
@@ -52,6 +52,14 @@ def multipart_stream(
                     length -= len(chunk)
 
     return chunks(), f"multipart/form-data; boundary={boundary}", sum(lengths)
+
+
+def hub_unreachable(exc: BaseException) -> bool:
+    # A missing or unreadable evidence file is local to one entry; it must not hold back
+    # the entries queued after it.
+    if isinstance(exc, HTTPError):
+        return exc.code >= 500
+    return isinstance(exc, URLError | TimeoutError | ConnectionError)
 
 
 def multipart(fields: dict[str, str], files: list[tuple[str, Path, str]]) -> tuple[bytes, str]:
@@ -168,7 +176,7 @@ class UploadQueue:
                     path.unlink()
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 errors.append(f"{path.name}: {exc}")
-                if isinstance(exc, OSError) and (not isinstance(exc, HTTPError) or exc.code >= 500):
+                if hub_unreachable(exc):
                     break  # One network outage must not cost a timeout for every queued event.
         return errors
 

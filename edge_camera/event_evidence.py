@@ -1,7 +1,7 @@
 """Bounded evidence collection for the existing NodePipeline, without worker IDs."""
 
 from collections import deque
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from logging import getLogger
@@ -61,28 +61,39 @@ class EventEvidence:
     jobs: list[Future] = field(default_factory=list, init=False)
     written: list[str] = field(default_factory=list, init=False)
     encoder_waits: int = field(default=0, init=False)
+    dropped: list[str] = field(default_factory=list, init=False)
+    failures: list[Exception] = field(default_factory=list, init=False)
+    submitted: set[int] = field(default_factory=set, init=False)
 
     def __post_init__(self) -> None:
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="evidence")
         settings = self.cfg["node"]
         self.max_queued_clips = settings.get("max_queued_clips", settings["max_pending_events"])
 
-    def _check_jobs(self) -> None:
+    def _check_jobs(self, *, strict: bool = True) -> None:
         for job in tuple(self.jobs):
             if job.done():
-                self.written.append(job.result())  # Encoding failures must never be silent.
                 self.jobs.remove(job)
+                try:
+                    self.written.append(job.result())
+                except Exception as exc:
+                    self.failures.append(exc)
+        if strict and self.failures:
+            raise self.failures[0]  # Encoding failures must never be silent.
 
-    def _submit(self, pending: Pending) -> None:
-        self._check_jobs()
+    def _submit(self, pending: Pending, *, strict: bool = True) -> None:
+        self._check_jobs(strict=strict)
         if len(self.jobs) >= self.max_queued_clips:
             # Buffers for still-collecting events overlap in time. Completed jobs can
             # pin disjoint histories, so bound that queue separately from event count.
             self.encoder_waits += 1
             log.warning("evidence encoder backlog reached %d clips; waiting", self.max_queued_clips)
-            self.jobs[0].result()
-            self._check_jobs()
+            wait([self.jobs[0]])
+            self._check_jobs(strict=strict)
         self.jobs.append(self.writer.submit(self._write, pending))
+        # SIGTERM can interrupt step() before the pending entry is removed; close() must
+        # not write the same event folder twice.
+        self.submitted.add(id(pending))
 
     def step(self, result: FrameResult, frame: np.ndarray) -> None:
         self._check_jobs()
@@ -100,9 +111,14 @@ class EventEvidence:
             sample = Sample(t, frame, confirmation.box)
             if output.kind == "new":
                 if len(self.pending) + len(self.jobs) >= self.cfg["node"]["max_pending_events"]:
-                    raise RuntimeError(
-                        "evidence capacity reached; increase node.max_pending_events"
+                    # Stopping the node would also stop detecting every later violation.
+                    log.error(
+                        "evidence capacity reached; no evidence for %s. "
+                        "Increase node.max_pending_events",
+                        event.event_id,
                     )
+                    self.dropped.append(event.event_id)
+                    continue
                 self.pending[event.event_id] = Pending(
                     event,
                     t + self.cfg["rules"]["clip_after_seconds"],
@@ -152,8 +168,10 @@ class EventEvidence:
 
     def close(self) -> None:
         try:
+            # Write every confirmed event before reporting an earlier job's failure.
             for pending in self.pending.values():
-                self._submit(pending)
+                if id(pending) not in self.submitted:
+                    self._submit(pending, strict=False)
             self.pending.clear()
             self.writer.shutdown(wait=True)
             self._check_jobs()

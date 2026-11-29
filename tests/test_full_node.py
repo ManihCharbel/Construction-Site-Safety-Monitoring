@@ -242,21 +242,55 @@ def test_timed_evidence_preserves_slow_capture_duration():
     assert boxes[0] is None and boxes[-1] == WORKER
 
 
-def test_recorded_upload_requires_actual_capture_timestamp(tmp_path):
+@pytest.mark.parametrize("start", [[], ["--start-at", ""]])
+def test_recorded_upload_requires_actual_capture_timestamp(tmp_path, capsys, start):
     with pytest.raises(SystemExit):
-        main(["--video", "test.mp4", "--output", str(tmp_path), "--hub-url", "http://hub"])
+        main(["--video", "test.mp4", "--output", str(tmp_path), "--hub-url", "http://hub", *start])
+    assert "recorded uploads require --start-at" in capsys.readouterr().err
 
 
-def test_pending_evidence_is_bounded(tmp_path, cfg):
+def test_pending_evidence_is_bounded_without_stopping_the_node(tmp_path, cfg):
     cfg["node"]["max_pending_events"] = 1
-    with pytest.raises(RuntimeError, match="capacity"):
-        run_source(
-            Capture(),
-            pipeline(cfg, Judge(PPEState.NOT_WEARING, PPEState.NOT_WEARING)),
-            cfg,
-            tmp_path,
-            source_fps=10,
-        )
+    capture = Capture()
+    summary = run_source(
+        capture,
+        pipeline(cfg, Judge(PPEState.NOT_WEARING, PPEState.NOT_WEARING)),
+        cfg,
+        tmp_path,
+        source_fps=10,
+    )
+    assert capture.index == capture.count  # the node kept reading to the end of the source
+    assert len(summary["events"]) == len(summary["evidence_dropped"]) == 1
+    assert len(list(tmp_path.glob("*/event.json"))) == 1
+
+
+def test_failed_encode_still_writes_every_pending_event_on_close(tmp_path, cfg, monkeypatch):
+    evidence = EventEvidence(cfg, START, tmp_path)
+
+    def fail(pending):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(evidence, "_write", fail)
+    evidence._submit("broken")
+    evidence.jobs[0].exception(timeout=5)
+    written = []
+    monkeypatch.setattr(evidence, "_write", lambda pending: written.append(pending) or pending)
+    evidence.pending = {"a": "first", "b": "second"}
+    with pytest.raises(OSError, match="disk full"):
+        evidence.close()
+    assert written == ["first", "second"]
+    assert evidence.written == ["first", "second"]
+
+
+def test_close_does_not_resubmit_an_event_interrupted_after_submission(tmp_path, cfg, monkeypatch):
+    evidence = EventEvidence(cfg, START, tmp_path)
+    written = []
+    monkeypatch.setattr(evidence, "_write", lambda pending: written.append(pending) or pending)
+    pending = ["already submitted"]
+    evidence._submit(pending)  # SIGTERM arrives here, before step() removes the entry.
+    evidence.pending = {"a": pending}
+    evidence.close()
+    assert written == [pending]
 
 
 def test_real_http_node_to_hub_and_local_notification(tmp_path, cfg):
