@@ -1,10 +1,12 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
 from edge_camera.config import ConfigError, load_config
 from edge_camera.ppe import PPEBox, crop_region, decide, item_names
+from edge_camera.ppe_model import PPEModel
 from edge_camera.schema import Box, PPEState
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,3 +105,32 @@ def test_bad_ppe_settings_fail_at_config_load(tmp_path, key, value):
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     with pytest.raises(ConfigError, match="ppe"):
         load_config(path)
+
+
+def test_fixed_batch_reuse_preserves_crop_order_and_zeroes_padding():
+    batches = []
+
+    class Session:
+        def run(self, outputs, feed):
+            batch = feed["images"]
+            batches.append(batch.copy())
+            result = np.zeros((len(batch), 5, 1), dtype=np.float32)
+            result[:, :4, 0] = [4, 4, 2, 2]
+            result[:, 4, 0] = batch[:, 0, 4, 4]
+            return [result]
+
+    model = PPEModel.__new__(PPEModel)
+    model.meta = {"input_name": "images", "output_name": "boxes"}
+    model.size = 8
+    model.names = ["hardhat"]
+    model.items = {0: "helmet"}
+    model.nms_iou = 0.6
+    model.fixed_batch = 2
+    model.session = Session()
+    images = [np.full((8, 8, 3), value, np.uint8) for value in (128, 192, 255)]
+
+    boxes = model.detect(images)
+
+    assert [row[0].confidence for row in boxes] == pytest.approx([128 / 255, 192 / 255, 1])
+    assert [batch.shape for batch in batches] == [(2, 3, 8, 8), (2, 3, 8, 8)]
+    assert not batches[1][1].any()

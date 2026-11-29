@@ -197,6 +197,20 @@ photo notification, and open its three photos and playable clip. Cut Wi-Fi for
 two minutes, produce an event, reconnect and retry the queue. Record the result.
 No Android or Wi-Fi test is claimed by the automated software tests.
 
+### Workstation recovery trial (S4-2)
+
+On the workstation, Docker Compose ran the hub and self-hosted ntfy on local
+ports. The node queued three synthetic events with H.264 evidence while both
+services were stopped for two minutes. The retry command ran with `--watch`
+and kept retrying every 10 seconds. After the hub came back, it
+received all three events within 7.06 seconds of the first healthy response
+observed by the test. All twelve evidence files matched the originals
+byte-for-byte. After ntfy was started separately, it published one message per
+event. Each message pointed to the expected event URL and linked to its first
+photo. The hub stored one row per event and acknowledged all three messages.
+The physical Wi-Fi outage and Android notification checks still require the
+site setup.
+
 Images and packages must be fetched during preparation. Use `docker save` and
 `docker load` to transfer prepared images when installing without internet.
 The hub and ntfy services use persistent named volumes and restart automatically.

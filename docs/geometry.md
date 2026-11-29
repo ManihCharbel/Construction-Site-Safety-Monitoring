@@ -35,9 +35,13 @@ event rules decide whether to issue an alert.
 
    These coordinates are a format example. Use measured distances for the clip
    acceptance checks. The project plan calls for independent distance errors
-   within one metre on three clips. If a clip fails, explicitly select image
+   within one metre on three clips. Each check must use at least one point
+   omitted from the fit. The tool refuses to save when a supplied check exceeds
+   `geometry.calibration_max_distance_error_m` (one metre by default).
+   If a clip fails, explicitly select image
    space for restricted zones with `geometry.use_image_space_zones: true` in its
-   local run configuration. In fallback mode, metre-based machine danger
+   local run configuration and draw the polygon with `--image-space`.
+   In fallback mode, metre-based machine danger
    results are unavailable.
 4. Run `python -m scripts.draw_zones clip.mp4 data/cam1.yaml --camera data/cam1-calibration.yaml --name restricted`.
    Use the same camera view and resolution. Click vertices in perimeter order.
@@ -51,6 +55,10 @@ event rules decide whether to issue an alert.
    python -m edge_camera.run --video clip.mp4 --output data/run \
      --camera-geometry data/cam1.yaml
    ```
+
+   For a different detector export, use `--model path/to/model.onnx` and pass
+   a local `--config` whose `detector.input_size` matches its manifest. The
+   shared 640 px v2 export and the current 800 px S2 config differ.
 
    To change the calibration or the zones without rerunning the detector, replay
    the detections against the same original video.
@@ -69,6 +77,19 @@ The ground point is the bottom centre of each box. A machine box cut off at
 the bottom of the frame uses its lowest visible row, so the machine keeps its
 danger zone; a person cut off there has no visible feet and is not placed.
 Polygon boundaries count as occupied.
+
+### Confirmed alerts from recorded video
+
+Add `--geometry-events` to the recorded run with `--camera-geometry` to apply
+the shared persistence vote and event rules to zone facts. The run writes
+three highlighted photos and an H.264 clip per confirmed event, with encode
+time and event IDs in `run.json`. The last-seen photo is the latest
+confirming observation within the clip window. Only frames with an associated
+confirmation are marked in the clip. For delivery, add `--upload` and provide
+the recording's capture start time in ISO 8601 with a time zone via
+`--start-at`. The existing local queue sends the photos first and then the
+clip. Keep evidence inside the officer's private local storage. This recorded
+mode evaluates geometry only.
 
 A person is treated as a machine's operator, and skipped, when their box lies
 inside the box of a machine with a danger radius by the configured fraction
