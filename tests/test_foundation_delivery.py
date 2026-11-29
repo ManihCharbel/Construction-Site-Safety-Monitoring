@@ -2,9 +2,10 @@ import json
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from io import BytesIO
 from pathlib import Path
 from threading import Event as ThreadEvent
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import pytest
 from fastapi.testclient import TestClient
@@ -173,6 +174,49 @@ def test_corrupt_queue_entry_does_not_stop_later_events(tmp_path, monkeypatch):
     assert len(errors) == 1 and "000-corrupt" in errors[0]
     assert sent == ["POST", "POST"]
     assert len(list(queue.root.glob("*.json"))) == 1
+
+
+def queue_two_events(tmp_path):
+    event, folder = prepare(tmp_path)
+    (folder / event.evidence.clip).write_bytes(MP4)
+    later = tmp_path / "evidence" / "cam1-20261027-104300-001"
+    shutil.copytree(folder, later)
+    data = event.to_dict() | {"event_id": later.name}
+    (later / "event.json").write_text(json.dumps(data))
+    queue = UploadQueue(tmp_path / "queue", "http://hub.invalid")
+    queue.enqueue(folder)
+    queue.enqueue(later)
+    return queue, folder, later
+
+
+def test_missing_evidence_file_does_not_block_later_events(tmp_path, monkeypatch):
+    queue, folder, later = queue_two_events(tmp_path)
+    (folder / "first.jpg").unlink()
+    sent = []
+
+    def accept(request, timeout):
+        b"".join(request.data)  # read every evidence file like the real upload
+        sent.append(request.selector)
+        return nullcontext(BytesIO(b"ok"))
+
+    monkeypatch.setattr("edge_camera.uploader.urlopen", accept)
+    errors = queue.drain()
+    assert len(errors) == 1 and folder.name in errors[0]
+    assert sent == ["/events", f"/events/{later.name}/clip"]
+    assert [p.stem for p in queue.root.glob("*.json")] == [folder.name]
+
+
+def test_unreachable_hub_stops_the_pass_after_one_attempt(tmp_path, monkeypatch):
+    queue, *_ = queue_two_events(tmp_path)
+    attempts = []
+
+    def offline(*args):
+        attempts.append(args[1])
+        raise URLError(ConnectionRefusedError("refused"))
+
+    monkeypatch.setattr(queue, "_send", offline)
+    assert len(queue.drain()) == 1
+    assert len(attempts) == 1
 
 
 def test_queue_lock_prevents_two_uploaders(tmp_path):

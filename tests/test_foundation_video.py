@@ -41,6 +41,42 @@ def test_detection_mode_never_claims_a_ppe_violation(tmp_path):
     assert not list((tmp_path / "out").glob("*/event.json"))
 
 
+def test_confirmed_zone_event_keeps_evidence_when_the_loop_fails(tmp_path):
+    class CrashAfterConfirmation:
+        def detect(self, frame, frame_index):
+            if frame_index == 12:
+                raise RuntimeError("detector crashed")
+            x = 10 + frame_index if frame_index >= 4 else 100
+            return [Detection(frame_index, "person", Box(x, 5, x + 25, 80), 0.9)]
+
+    cfg = load_config(ROOT / "configs/default.yaml")
+    cfg["rules"].update(clip_before_seconds=0.4, clip_after_seconds=0.8)
+    camera = CameraGeometry.from_config(
+        {
+            "image_size": [160, 120],
+            "restricted_zones": {"work area": [[5, 60], [50, 60], [50, 90], [5, 90]]},
+        },
+        image_space=True,
+        min_spread=cfg["geometry"]["calibration_min_spread"],
+    )
+    video = tmp_path / "input.avi"
+    make_video(video)
+    with pytest.raises(RuntimeError, match="detector crashed"):
+        run_video(
+            video,
+            tmp_path / "out",
+            "cam1",
+            cfg,
+            CrashAfterConfirmation(),
+            camera_geometry=camera,
+            geometry_events=True,
+            start=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+    (folder,) = [path.parent for path in (tmp_path / "out").glob("*/event.json")]
+    assert len(list(folder.glob("*.jpg"))) == 3
+    assert (folder / "clip.mp4").stat().st_size > 0
+
+
 def test_geometry_alert_produces_one_playable_evidence_package(tmp_path):
     class Crossing:
         def detect(self, frame, frame_index):
