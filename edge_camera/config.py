@@ -80,12 +80,20 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "photos_per_event",
             "clip_crf",
             "clip_preset",
+            "clip_threads",
             "severity",
         }
     ),
     "delivery": frozenset({"hub_url", "ntfy_url", "ntfy_topic", "queue_dir", "retry_seconds"}),
     "node": frozenset(
-        {"target_fps", "buzzer_gpio", "evidence_dir", "camera_size", "max_pending_events"}
+        {
+            "target_fps",
+            "buzzer_gpio",
+            "evidence_dir",
+            "camera_size",
+            "max_pending_events",
+            "max_queued_clips",
+        }
     ),
     # Read only by training/; optional for nodes.
     "pseudo_label": frozenset(
@@ -218,11 +226,18 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
     pending = cfg["node"].get("max_pending_events")
     if not isinstance(pending, int) or isinstance(pending, bool) or pending < 1:
         raise ConfigError("node.max_pending_events must be a positive integer")
+    queued = cfg["node"].get("max_queued_clips", pending)
+    if type(queued) is not int or queued < 1:
+        raise ConfigError("node.max_queued_clips must be a positive integer")
     for key in ("clip_before_seconds", "clip_after_seconds"):
         if not finite(rules[key]) or rules[key] < 0:
             raise ConfigError(f"rules.{key} must be non-negative")
     if not finite(rules["clip_crf"]) or not 0 <= rules["clip_crf"] <= 51:
         raise ConfigError("rules.clip_crf must be in [0, 51]")
+    if "clip_threads" in rules and (
+        type(rules["clip_threads"]) is not int or rules["clip_threads"] < 1
+    ):
+        raise ConfigError("rules.clip_threads must be a positive integer")
     presets = {
         "ultrafast",
         "superfast",

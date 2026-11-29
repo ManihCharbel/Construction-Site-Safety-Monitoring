@@ -16,6 +16,28 @@ found 3.6% of people at 640 px, illustrating the limit on distant,
 small workers. See [the detector results](../training/RESULTS.md) for all
 comparisons and the dataset split.
 
+### Runtime detector comparison and training decision (S1-2)
+
+Both runtime exports were scored on the same 130 hand-corrected development
+frames at confidence 0.25 and box IoU 0.5. The comparison kept partially
+visible labels and excluded labels marked unsure. ONNX and NCNN gave the same
+counts at each size.
+
+| Metric | 640 px | 800 px (default) |
+| --- | --- | --- |
+| People found | 89/103 | 84/103 |
+| Unmatched person predictions | 27 | 22 |
+| Machines found with the right type | 87/126 | 84/126 |
+| Machines found regardless of type | 108/140 | 109/140 |
+
+The accessible Drive archive summary lists 6,218 train and 2,280 validation
+person boxes. The documented 1280 px pass lists 6,836 and 2,405. Access to a
+verified image-and-label archive for the 1280 px pass is still required for
+the 200-image S1-2 check. Use the [spot-check tool](../training/spot_check.py)
+with seed 0 and the project's 10% miss or invent threshold. Decide on detector
+retraining after auditing the exact labels and checking recurring errors on
+fresh development footage.
+
 ## Detector export verification (S1-6)
 
 The archived PyTorch comparisons in the shared Drive
@@ -58,6 +80,39 @@ The single real zone crossing generated two alerts in the recorded evidence
 path. The existing box-overlap rule assigned the worker to two places as they
 moved. The project deliberately avoids following workers by identity.
 [Recorded evidence PR](https://github.com/mastercoder67/Construction-Site-Safety-Monitoring/pull/22)
+
+The follow-up activity check flagged a moving dump truck on all 38 development
+samples between 20.0 and 27.4 s. A hand-selected parked truck cab in a separate
+clip was also flagged on all 34 samples from 5.0 to 11.6 s. The camera view
+shifted during that clip, and the detector supplied no machine box overlapping
+the cab. This is a camera-motion failure case for the activity rule. Measuring
+parked-machine specificity requires a genuinely fixed view.
+
+Three simulated 1920×1080 views each used six well-spaced ground references and
+two independent 10 m distances. In 100 trials per view with up to 5 px of
+reference-point jitter, the largest distance error was 0.146 m. The known
+fixed-view field references for S3-1 remain outstanding.
+
+## PPE follow-up (S2)
+
+The worker box now uses the actual pixel origin of the PPE crop. A regression
+test covers a helmet box near a fractional crop boundary. The PPE measurements
+below were identical before and after the fix.
+
+Using a fresh export of the published CHD YOLO26n checkpoint and 200 validation
+images from the [November 2026 Ultralytics Construction-PPE release](https://docs.ultralytics.com/datasets/detect/construction-ppe/),
+the model and rule scored 109/168 missing helmets at 99% precision and 104/126
+missing vests at 85% precision on hand-labelled worker crops. These results
+measure single-crop judgements.
+
+On development video stills, the 800 px detector, gate, CHD export and PPE rule
+found 18/50 missing helmets and 46/79 missing vests before voting. Of the 32
+helmet misses, eight workers were undetected, eight failed the gate, eight had
+a bare-head prediction below the rule's confidence, and eight lacked a bare-head
+box in the head region at the model's score floor. This development sample has
+three labelled helmet wearers and zero labelled vest wearers, so collect both
+wearers and non-wearers before changing PPE thresholds. D9 calls for an
+off-the-shelf PPE model.
 
 ## Locked system evaluation (S5-2 and S5-3)
 

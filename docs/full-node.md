@@ -2,7 +2,7 @@
 
 `python -m edge_camera.node` connects the existing exported detector, quality gate,
 PPE model/rule, geometry, persistence vote, event rules, evidence and durable uploads.
-The team's PPE implementation and selected model are unchanged. `edge_camera.run`
+The node uses the team's selected PPE checkpoint and decision rules. `edge_camera.run`
 remains the separate detection/marked-demo tool for reproducible foundation checks.
 
 ## Inputs and required files
@@ -14,11 +14,12 @@ PPE manifest. A Git pull supplies neither weights nor manifests. Do not substitu
 the older Vinayakmane export/manifest: its format and selected model are different.
 
 Settings come from `configs/default.yaml`. `node.camera_size` selects capture size;
-`node.max_pending_events` bounds collected/queued evidence. Bring older local configs
-up to date. Exceeding the evidence limit is an explicit error, not a silently dropped
-event. Clip encoding runs on one background worker; inference uses frame references,
-not a full-frame copy per event. On a slow live stream, encoded samples are repeated
-to preserve real elapsed clip duration. That does not add model judgements or votes.
+`node.max_pending_events` bounds collected and queued evidence. The 4 GB configuration
+also limits completed clips waiting on the encoder with `node.max_queued_clips: 2`.
+Collection shares frame references between overlapping events. If the encoder queue
+fills, capture waits for a slot and logs the wait. This protects memory during a burst
+but can reduce live processing rate. On a slow live stream, encoded samples repeat
+to preserve elapsed clip duration while votes continue to count actual judgements.
 
 Without `--camera-geometry`, the node evaluates PPE only. Supply a calibrated
 per-camera YAML through `--camera-geometry` to enable zone facts and machine-danger
@@ -46,13 +47,15 @@ Replace both placeholders; a timestamp has the form `2026-01-01T10:00:00+02:00`.
 event folders with three highlighted JPEGs, H.264 MP4 and event JSON, and `run.json`.
 Use a fresh output folder or `--new-run`. The reported processing rate includes
 shutdown/encoding and is a run measurement, not an established Pi FPS claim.
+Add `--profile` to record interval processing FPS, Linux memory counters, temperature,
+collecting events, queued clips and encoder waits in `metrics.jsonl`.
 
 ## USB and CSI camera choices
 
 USB camera on Linux/Pi:
 
 ```bash
-python -m edge_camera.node --camera 0 --output data/live --new-run --hub-url http://PI_LAN_IP:8000 --queue-dir data/queue
+python -m edge_camera.node --camera 0 --output data/live --new-run --profile --hub-url http://PI_LAN_IP:8000 --queue-dir data/queue
 ```
 
 Ctrl+C or SIGTERM flushes collected evidence and stops workers. A disconnected camera
@@ -140,8 +143,8 @@ push, live Pi camera capture, power-cut recovery or target FPS. Buzzer/GPIO and 
 health remain separate work. Existing officer review/dashboard branches are separate
 from this event viewer and are not overwritten by the integration.
 
-Local verification: all 360 tests pass, as do Ruff lint/format and `git diff --check`.
-The isolated no-PyTorch synthetic ONNX smoke passed through the full node CLI.
+The isolated no-PyTorch synthetic ONNX smoke uses the full node CLI under a
+3 GiB container limit to leave headroom on the 4 GB device.
 Docker Compose validation confirmed the configured LAN port binding, phone-facing
 event URL, full-node USB entrypoint and connected node/hub network. Docker's Linux
 engine was not running locally, so image execution remains unverified. The current

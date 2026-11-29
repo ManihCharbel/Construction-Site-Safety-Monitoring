@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from collections.abc import Callable
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -14,10 +14,14 @@ from uuid import uuid4
 
 from edge_camera.schema import Event
 
+UPLOAD_CHUNK_BYTES = 64 * 1024
 
-def multipart(fields: dict[str, str], files: list[tuple[str, Path, str]]) -> tuple[bytes, str]:
+
+def multipart_stream(
+    fields: dict[str, str], files: list[tuple[str, Path, str]]
+) -> tuple[Iterator[bytes], str, int]:
     boundary = "site-safety-" + uuid4().hex
-    parts = []
+    parts: list[bytes | Path] = []
     for name, value in fields.items():
         parts.append(
             f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
@@ -29,9 +33,30 @@ def multipart(fields: dict[str, str], files: list[tuple[str, Path, str]]) -> tup
             f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; '
             f'filename="{path.name}"\r\nContent-Type: {media}\r\n\r\n'
         )
-        parts.append(header.encode() + path.read_bytes() + b"\r\n")
+        parts.extend((header.encode(), path, b"\r\n"))
     parts.append(f"--{boundary}--\r\n".encode())
-    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+    lengths = [len(p) if isinstance(p, bytes) else p.stat().st_size for p in parts]
+
+    def chunks() -> Iterator[bytes]:
+        for part, length in zip(parts, lengths, strict=True):
+            if isinstance(part, bytes):
+                yield part
+                continue
+            # Evidence files are published atomically and remain immutable during retries.
+            with part.open("rb") as stream:
+                while length:
+                    chunk = stream.read(min(length, UPLOAD_CHUNK_BYTES))
+                    if not chunk:
+                        raise OSError(f"evidence file shortened while sending: {part.name}")
+                    yield chunk
+                    length -= len(chunk)
+
+    return chunks(), f"multipart/form-data; boundary={boundary}", sum(lengths)
+
+
+def multipart(fields: dict[str, str], files: list[tuple[str, Path, str]]) -> tuple[bytes, str]:
+    body, content_type, _ = multipart_stream(fields, files)
+    return b"".join(body), content_type
 
 
 class UploadQueue:
@@ -148,12 +173,12 @@ class UploadQueue:
         return errors
 
     def _send(self, method: str, endpoint: str, fields: dict, files: list) -> None:
-        body, content_type = multipart(fields, files)
+        body, content_type, length = multipart_stream(fields, files)
         request = Request(
             self.hub_url + endpoint,
             data=body,
-            headers={"Content-Type": content_type},
+            headers={"Content-Type": content_type, "Content-Length": str(length)},
             method=method,
         )
-        with urlopen(request, timeout=10) as response:
+        with closing(body), urlopen(request, timeout=10) as response:
             response.read()
