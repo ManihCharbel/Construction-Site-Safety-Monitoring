@@ -140,13 +140,16 @@ def run_video(
                 if selected_at is not None and seconds >= selected_at + after:
                     break
     finally:
-        cap.release()
+        try:
+            cap.release()
+        finally:
+            # Confirmed zone events keep their evidence even when the loop fails or is stopped.
+            if zone_alerts is not None:
+                zone_alerts.flush()
     event = None
     encode_ms = None
     if not processed:
         raise ValueError("video contains no readable frames")
-    if zone_alerts is not None:
-        zone_alerts.flush()
     if selected is not None:
         confirmed = start + timedelta(seconds=selected_at)
         last_seen = start + timedelta(seconds=last_at)

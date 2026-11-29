@@ -87,6 +87,7 @@ def run_source(
                     "collecting_events": len(evidence.pending),
                     "queued_clips": len(evidence.jobs),
                     "encoder_waits": evidence.encoder_waits,
+                    "evidence_dropped": len(evidence.dropped),
                     **linux_metrics(),
                 }
             )
@@ -164,6 +165,7 @@ def run_source(
         "ppe_evaluated": True,
         "interrupted": interrupted,
         "events": evidence.written,
+        "evidence_dropped": evidence.dropped,
         "encoder_waits": evidence.encoder_waits,
         "uploads_pending": len(list(delivery.queue.root.glob("*.json"))) if delivery else 0,
     }
@@ -195,6 +197,11 @@ class CSICapture:
         self.camera.close()
 
 
+def capture_time(value: str) -> datetime | None:
+    # Compose passes an unset CAPTURE_START as "", which must reach the missing-time check.
+    return datetime.fromisoformat(value) if value else None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -216,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--start-at",
-        type=datetime.fromisoformat,
+        type=capture_time,
         help="recorded video's capture time, including timezone",
     )
     parser.add_argument("--hub-url", help="enable durable uploads to this local hub URL")
