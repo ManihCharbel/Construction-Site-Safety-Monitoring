@@ -65,10 +65,12 @@ jobs:
       - name: Run detector and record evidence with network disabled
         run: docker run --rm --network none site-safety-node:smoke
       - name: Check PPE pipeline and real event evidence with network disabled
-        run: >-
-          docker run --rm --network none --memory 3g --memory-swap 3g --cpus 4
-          --entrypoint python site-safety-node:smoke
-          /app/scripts/docker_pipeline_smoke.py
+        run: |
+          # The Pi 5 has 4 cores; Docker refuses more CPUs than the runner has (2 on hosted runners).
+          cpus=$(( $(nproc) < 4 ? $(nproc) : 4 ))
+          docker run --rm --network none --memory 3g --memory-swap 3g --cpus "$cpus" \
+            --entrypoint python site-safety-node:smoke \
+            /app/scripts/docker_pipeline_smoke.py
       - name: Build ARM64 hub for offline transfer
         if: matrix.platform == 'linux/arm64'
         uses: docker/build-push-action@v6
