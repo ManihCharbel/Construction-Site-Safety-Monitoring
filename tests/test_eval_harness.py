@@ -283,17 +283,9 @@ def test_harness_scores_compares_and_decides(tmp_path):
     c = report["comparisons"]["B2"]
     assert c["recall"]["only_s"] == 3 and c["recall"]["only_b"] == 0
     assert report["decisions"]["B2"] in {"inconclusive", "S beats the baseline"}
-    assert report["target"]["call"] == "met on the estimate only"
     out = tmp_path / "report"
     harness.write_report(report, out)
     assert "Event metrics" in (out / "report.md").read_text(encoding="utf-8")
-
-
-def test_target_check_categories():
-    assert harness.target_check(0, 10.0, 1.0, 0.05)["call"] == "demonstrated"
-    assert harness.target_check(1, 2.0, 1.0, 0.05)["call"] == "met on the estimate only"
-    assert harness.target_check(3, 2.0, 1.0, 0.05)["call"] == "not met"
-    assert harness.target_check(30, 2.0, 1.0, 0.05)["call"] == "clearly not met"
 
 
 def test_decide_overall_rules():

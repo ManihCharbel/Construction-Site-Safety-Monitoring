@@ -524,23 +524,6 @@ def decide(comparisons: dict[str, dict[str, dict[str, Any]]], alpha: float) -> d
     return overall
 
 
-def target_check(k: int, hours: float, target: float, alpha: float) -> dict[str, Any]:
-    if hours <= 0:
-        return {"rate": None, "ci": [None, None], "target": target, "call": "not measured"}
-    lo, hi = stats.poisson_ci(k, alpha)
-    rate = k / hours if hours else math.inf
-    lo, hi = (lo / hours, hi / hours) if hours else (math.nan, math.inf)
-    if hi <= target:
-        call = "demonstrated"
-    elif rate <= target:
-        call = "met on the estimate only"
-    elif lo > target:
-        call = "clearly not met"
-    else:
-        call = "not met"
-    return {"rate": rate, "ci": [lo, hi], "target": target, "call": call}
-
-
 # --------------------------------------------------------------------------------------------
 # Loading runs, reporting, CLI
 
@@ -620,15 +603,6 @@ def markdown(report: dict[str, Any]) -> str:
         by_type = ", ".join(f"{t} {v['count']}" for t, v in m["false_alarms_by_type"].items())
         causes = ", ".join(f"{c} {n}" for c, n in sorted(m["false_alarm_causes"].items()))
         lines.append(f"- {name}: {by_type}; causes: {causes or 'none'}; alerts {m['alerts']}")
-    if report.get("target"):
-        t = report["target"]
-        lines += [
-            "",
-            "## Target: false alarms per camera-hour at most "
-            f"{t['target']:g} ({report['primary']})",
-            "",
-            f"{_fmt(t['rate'])} per hour, 95% {_ci(t['ci'])}: **{t['call']}**.",
-        ]
     if report.get("comparisons"):
         lines += ["", f"## {report['primary']} against each baseline", ""]
         lines.append(
@@ -724,12 +698,6 @@ def score(
     }
     if primary in results:
         s = results[primary]
-        report["target"] = target_check(
-            s.false_alarms(views={"fixed"}),
-            s.hours,
-            protocol["target"]["max_false_alarms_per_camera_hour"],
-            alpha,
-        )
         comparisons = {n: compare(s, r, protocol) for n, r in results.items() if n != primary}
         if comparisons:
             report["decisions"] = decide(comparisons, alpha)

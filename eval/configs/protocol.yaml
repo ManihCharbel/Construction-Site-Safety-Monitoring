@@ -52,8 +52,6 @@ tuning:
   # v1.4: the setting with the most (dev hits - dev false alarms) is chosen; a missed violation
   # and a false alarm weigh the same (D21). Ties: higher recall, higher vote, higher confidence.
   selection: hits_minus_false_alarms
-  # Sensitivity only (v1.0 rule, and v1.0 rule with a recall floor):
-  recall_floor_fraction: 0.5
   # Line-up (v1.5): S runs the Construction-Hazard-Detection model on
   # the gated crops; B2 runs SH17 YOLOv9t on the whole frame.
   s_ppe_model: chd

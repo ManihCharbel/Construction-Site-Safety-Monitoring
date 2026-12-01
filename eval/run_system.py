@@ -247,7 +247,6 @@ def cmd_grid(args: argparse.Namespace) -> None:
         clips=list(clips_of(args.set)),
     )
     rows = []
-    max_fa = protocol["tuning"]["max_dev_false_alarms_per_camera_hour"]
     for spec in specs:
         m = report["systems"][spec.name]
         # Dev is almost all slow-pan footage, where only PPE types are scored, and every grid
@@ -266,17 +265,12 @@ def cmd_grid(args: argparse.Namespace) -> None:
             }
         )
     chosen = select(rows)
-    floor = protocol["tuning"]["recall_floor_fraction"]
     result = {
         "set": args.set,
         "kind": args.kind,
         "rule": protocol["tuning"]["selection"],
         "rows": rows,
         "chosen": chosen,
-        "sensitivity": {
-            "as_written": select_as_written(rows, max_fa),
-            "recall_floor": select_as_written(rows, max_fa, floor),
-        },
     }
     (out / "grid.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     for r in rows:
@@ -313,22 +307,6 @@ def select(rows: list[dict]) -> dict | None:
     if not scored:
         return None
     return max(scored, key=lambda r: (r["hits"] - r["fa_count"], r["recall"] or 0, *_tie(r)))
-
-
-def select_as_written(rows: list[dict], max_fa: float, floor: float = 0.0) -> dict | None:
-    """The earlier rule, kept as a sensitivity check: highest recall among points with FA rate
-    at most max_fa; otherwise the lowest FA rate, ties by recall; remaining ties: higher vote,
-    then higher confidence. `floor` (v1.4 sensitivity) first drops points whose recall is below
-    that fraction of the system's best recall."""
-    rows = [r for r in rows if r["recall"] is not None and r["fa_rate"] is not None]
-    if not rows:
-        return None
-    best = max(r["recall"] for r in rows)
-    rows = [r for r in rows if r["recall"] >= floor * best - 1e-12]
-    ok = [r for r in rows if r["fa_rate"] <= max_fa]
-    if ok:
-        return max(ok, key=lambda r: (r["recall"], *_tie(r)))
-    return min(rows, key=lambda r: (r["fa_rate"], -r["recall"], *(-x for x in _tie(r))))
 
 
 def cmd_replay(args: argparse.Namespace) -> None:

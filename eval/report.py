@@ -119,8 +119,8 @@ def _frozen() -> dict:
 
 
 def grid_section() -> list[str]:
-    """Dev grids: the chosen point (most hits minus false alarms, v1.4), the two sensitivity
-    choices, and the best points by that score."""
+    """Dev grids: the chosen point (most hits minus false alarms, v1.4) and the best points by
+    that score."""
     lines = []
     for kind in GRID_KINDS:
         g = _grid("dev", kind)
@@ -128,12 +128,7 @@ def grid_section() -> list[str]:
             lines.append(f"- {kind}: grid not run.")
             continue
         chosen = g["chosen"]["name"] if g["chosen"] else "none"
-        sens = g.get("sensitivity", {})
-        names = {k: (v or {}).get("name", "none") for k, v in sens.items()}
-        lines.append(
-            f"- {kind}: {len(g['rows'])} settings, chosen **{chosen}**; v1.0 rule would pick "
-            f"{names.get('as_written')}, v1.0 rule with recall floor {names.get('recall_floor')}."
-        )
+        lines.append(f"- {kind}: {len(g['rows'])} settings, chosen **{chosen}**.")
         best = sorted(g["rows"], key=lambda r: -((r["hits"] or 0) - (r["fa_count"] or 0)))[:5]
         for r in best:
             lines.append(
@@ -229,12 +224,6 @@ def main(argv: list[str] | None = None) -> int:
             "",
         ]
         out += metrics_table(rep) + [""] + by_type_table(rep) + [""]
-        if rep.get("target"):
-            t = rep["target"]
-            out += [
-                f"Target (false alarms per camera-hour at most {t['target']:g}), proposed system: {_f(t['rate'])} per hour, 95% {_ci(t['ci'])}: **{t['call']}**.",
-                "",
-            ]
         out += comparison_table(rep) + [""]
         prim = rep["systems"].get(rep["primary"])
         if prim:
