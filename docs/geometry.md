@@ -1,5 +1,41 @@
 # Camera calibration and geometry
 
+<!-- reader-summary:start -->
+
+## Summary
+
+How to calibrate a camera and draw zones: click at least four ground points on a frame and enter their measured positions in metres, check distances against independent references, then draw restricted-zone polygons. If calibration is not accurate enough, zones can be drawn directly in the image instead, but distances in metres are then unavailable. It also explains how confirmed alerts come from recorded video.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Geometry layer | The part of the system that maps people to the ground and checks restricted zones and danger zones. |
+| Homography | A mapping from image pixels to positions on the ground plane, fitted from at least four points whose ground positions are known. It lets the system measure distances in metres. |
+| Restricted zone | An area of the ground, drawn as a polygon on the camera's view, where workers must not be. |
+| Danger zone | A circle of set radius around a machine that is moving. A worker inside it is flagged. A parked machine raises nothing. |
+| Machine activity | Whether a machine is moving, judged by how much the pixels inside its box change over a few seconds (frame differencing). |
+| Event | One confirmed violation, sent as a short message with three highlighted photos and a short video clip. |
+| Persistence vote | A violation must appear in several of the last few checks (for example 4 of 5) at the same place before it counts, so one bad frame cannot raise an alert. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 Geometry implements S3-1 through S3-4. It uses the shared Detection and
 ZoneFact types. A zone fact describes one frame. The existing vote and eventual
 event rules decide whether to issue an alert.

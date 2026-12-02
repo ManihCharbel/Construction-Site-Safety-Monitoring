@@ -1,5 +1,42 @@
 # Benchmarks
 
+<!-- reader-summary:start -->
+
+## Summary
+
+Timing measurements, all on the processor only: the candidate PPE models timed on a laptop at the Pi's input size, tables for the Raspberry Pi bring-up, PPE models on the Pi, full-precision against 8-bit models and the one-hour run (several of these are still empty because they need the Pi), and a container check on a development machine.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Latency | How long one step takes, in milliseconds, here per frame or per batch of crops. |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| Raspberry Pi 5 | A credit-card-sized computer used as the camera node and as the hub. The target has 4 GB of memory and no graphics card, so everything runs on its processor (CPU), at about 5 frames per second per camera. |
+| Pi bring-up | Setting up a new Raspberry Pi and measuring that the software runs on it: camera, speed, memory and temperature. |
+| Quantization (INT8) | Storing a model's numbers as 8-bit integers instead of 32-bit decimals, which makes it smaller and faster at some risk to accuracy. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
+| SH17 | A public PPE dataset and the detectors published with it (YOLOv8, v9, v10). It has head and helmet classes but no 'no vest' class. |
+| Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 All timings are CPU only unless stated. Record the machine, input size, batch size and runtime (NCNN or ONNX Runtime) for every row.
 
 ## PPE candidates on a laptop (S0-8)

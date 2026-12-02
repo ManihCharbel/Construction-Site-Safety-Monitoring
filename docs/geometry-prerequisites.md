@@ -1,5 +1,39 @@
 # Prerequisites for the geometry review
 
+<!-- reader-summary:start -->
+
+## Summary
+
+A short note on what had to be in place before the geometry work (calibration, zones, machine activity and danger zones) could be reviewed: which branches were combined, which detector the main branch selects, and which tasks depend on which. It is a review aid for the team rather than a description of the system.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Geometry layer | The part of the system that maps people to the ground and checks restricted zones and danger zones. |
+| Branch | A separate line of work in git. Each task has its own branch, and finished work is merged into main. |
+| Pull request (PR) | A proposed change to the code that a second team member reviews before it is merged into the main branch. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| YOLOE | A variant of YOLO that can find objects named in plain text (for example 'hard hat') without being trained on them. |
+| Task IDs | Labels such as S2-3 in the plan: S is a stage (0 to 5) and the number after the dash is the task in that stage. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 The integration branch brings the latest main, the reviewed foundation, the
 team's gate and persistence vote, and the latest detector export fix together.
 Main selects the fine-tuned YOLOE-26n. The geometry tools consume full-resolution

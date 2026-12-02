@@ -2,7 +2,7 @@
 
 <!-- reader-summary:start -->
 
-## Summary for the reader
+## Summary
 
 Rules for the people and the AI coding assistants who edit this repository. It states the project in five lines, the folders, how to set up and test, the coding conventions, the limits of the Raspberry Pi (no PyTorch, about 5 frames per second, 4 GB of memory, offline), the rules that must never be broken (no datasets or weights in git, no tracking of workers, thresholds only in the config file) and the design decisions D1 to D24 that must not be reopened without the team.
 
@@ -36,6 +36,14 @@ Rules for the people and the AI coding assistants who edit this repository. It s
 <!-- reader-summary:end -->
 
 ---
+
+
+
+
+
+
+
+
 
 
 

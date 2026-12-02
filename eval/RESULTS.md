@@ -2,7 +2,7 @@
 
 <!-- reader-summary:start -->
 
-## Summary for the reader
+## Summary
 
 The evaluation results: first the candidate PPE models scored on worker crops from Construction-PPE (precision, recall and F1 for 'not wearing' for helmet and vest, with the reading of the results), then the review of geometry on tuning footage (machine activity and the field checks of zones and danger zones). It records what was tuned and on which photos, so the test split was scored only once.
 
@@ -32,11 +32,16 @@ The evaluation results: first the candidate PPE models scored on worker crops fr
 ---
 
 
+
 ## PPE candidates on Construction-PPE (S2-1)
 
 Every candidate judged the same workers with the node's own crop and rule (`edge_camera/ppe.py`), at the settings in `configs/default.yaml`: crops padded by 15%, 256 px, PPE boxes counted from confidence 0.5. Scored by `eval/ppe_candidates.py`; the weights and sources are listed in `eval/ppe_candidates.yaml`.
 
 **Data.** Construction-PPE (Ultralytics, AGPL-3.0), only the 1,026 photos kept by the cleaning, so no rotated copies or near-duplicates. Each hand-labelled `Person` box is a worker. Its truth comes from the same labels: a `helmet` or `no_helmet` box inside the worker gives the helmet state, a `vest` or `none` box the vest state. Workers with neither, or with both, are not scored on that item. 26 workers shorter than the gate's 80 px were skipped; 1,708 remain. No PPE model is trained on these photos (D9), and none of the candidates was trained on them.
+
+<!-- sample:08_ppe_candidate_crops:start -->
+![Worker crops of Construction-PPE with the helmet and vest truth used to score the PPE candidates](../docs/samples/08_ppe_candidate_crops.png)
+<!-- sample:08_ppe_candidate_crops:end -->
 
 **Scores.** "Not wearing" is the class that raises an alarm. Precision is the share of "not wearing" answers that are right. Recall is the share of workers really not wearing the item that are flagged. Can't tell counts as a miss, never as a false alarm. "Wearing confirmed" is the share of workers wearing the item that the rule confirms as wearing.
 
@@ -94,6 +99,10 @@ At first SH17's helmet precision was about 50%. It boxes a head wearing a helmet
 ## Geometry tuning footage review
 
 The permission-marked tuning clips in the shared project Drive were accessible
+
+<!-- sample:04_tune_frames_labelled_sample:start -->
+![Sixteen of the 130 tune frames with their hand-drawn boxes](../docs/samples/04_tune_frames_labelled_sample.png)
+<!-- sample:04_tune_frames_labelled_sample:end -->
 for this review. The held-out Foundation clips were excluded. The team’s
 YOLOE-26n v2 ONNX export loaded with its SHA-256 manifest. The export folder
 also contains a separate, existing ONNX parity report that passed on 20 images

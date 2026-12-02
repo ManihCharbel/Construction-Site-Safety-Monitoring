@@ -1,5 +1,44 @@
 # training
 
+<!-- reader-summary:start -->
+
+## Summary
+
+How the detector is trained and checked: the training runs on Colab or Kaggle and never on the Pi. It lists the datasets with their licences and the scripts in the order of use: exploring and cleaning the data, pseudo-labelling people and machines, building the training set, training and scoring detectors, spot checks, the video check on the tune frames, exporting, and the charts.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| Fine-tuning | Continuing the training of an already trained network on our own data, so it keeps what it knew and learns the new task. |
+| Pseudo-labelling | Letting a strong model draw the boxes that a dataset is missing and using them as training labels, instead of drawing them by hand. |
+| YOLO | 'You only look once': a family of fast object-detection networks. The letter n (as in YOLO26n) means the smallest, 'nano', size. |
+| YOLOE | A variant of YOLO that can find objects named in plain text (for example 'hard hat') without being trained on them. |
+| Zero-shot | Using a model on a task without any training for it, only by describing what to find in words. |
+| CS_Detection | A public dataset of about 10,000 photos with 11 construction machine classes (Roboflow, CC BY 4.0). It labels almost no people. |
+| Construction-PPE | A public dataset of workers photographed up close, about a quarter without a helmet (Ultralytics, AGPL-3.0). |
+| Construction_workers | A public dataset of workers at site distance, labelled by hand (Roboflow, CC BY 4.0). |
+| Peru Construction | A public dataset of 4K photos from rooftop site cameras, hand-labelled. Its workers are tiny, so its scores are reported but decide nothing. |
+| Train, valid, test | A dataset is split into three: the model learns from train, is tuned on valid, and is scored once on test, which it must never have seen. |
+| Near-duplicate | A photo that is almost identical to another. If one copy is in training and the other in test, the test score is too optimistic. |
+| Spot check | Looking by eye at a random sample of images with their boxes drawn, to estimate how many boxes are missing or wrong. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| Precision, recall, F1 | Precision is the share of a model's alarms that are right. Recall is the share of the real cases that it finds. F1 combines the two into one number. |
+| mAP@0.5 | Mean average precision at IoU 0.5: one score that summarises precision and recall over all confidence thresholds and classes. |
+| IoU | Intersection over union: how much two boxes overlap, from 0 (none) to 1 (identical). A detection usually counts as right at 0.5 or more. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| Roboflow, Kaggle, Colab, Drive | Roboflow hosts public datasets. Kaggle and Google Colab provide free GPUs for training. The team's shared Google Drive holds the data, weights and footage, which are never committed to git. |
+| Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
+| Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
 Runs in Google Colab or Kaggle, never on the Pi. Data is read from the shared Drive folder. Outputs (weights, logs) go back to Drive `weights/detector/`; results go in `RESULTS.md` here.
 
 ## Data sources and licences
@@ -12,6 +51,14 @@ Runs in Google Colab or Kaggle, never on the Pi. Data is read from the shared Dr
 | Construction-PPE ([Ultralytics](https://docs.ultralytics.com/datasets/detect/construction-ppe), Dalvi et al., 2025) | 1,026 after cleaning (1,416 published) | AGPL-3.0 | **Training.** Close-ups, about a quarter without a helmet; missing people added by pseudo-labelling. Cleaned with `prepare_construction_ppe.py`. Its PPE labels are the PPE candidate test (S2-1) |
 
 Rules: train on original images only, never Roboflow's augmented or pre-rotated export; test images are hand-labeled, never pseudo-labeled.
+
+<!-- sample:01_datasets_used:start -->
+![One labelled sample of each data source](../docs/samples/01_datasets_used.png)
+<!-- sample:01_datasets_used:end -->
+
+<!-- sample:07_training_set_v1_samples:start -->
+![The merged training set train_set_v1, four images from each source with their boxes](../docs/samples/07_training_set_v1_samples.png)
+<!-- sample:07_training_set_v1_samples:end -->
 
 ## Scripts (added by their tasks)
 

@@ -1,5 +1,43 @@
 # How the project got here: decisions in order
 
+<!-- reader-summary:start -->
+
+## Summary
+
+The decisions of the project told in time order, from the fixed architecture in late October to the choice of one detector for people and machines in November. Each entry says what was decided, why and where the evidence is. It is the easiest way to follow how the data was cleaned, why the training set uses three datasets, why Peru Construction stopped counting, how the test videos were chosen and how the PPE candidates were measured.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Architecture document | The design document `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`. It fixes the design decisions D1 to D24. |
+| D and O numbers | D1 to D24 are design decisions fixed in the architecture document; O1 to O8 are its open questions. New ones are logged in docs/decisions.md. |
+| Pseudo-labelling | Letting a strong model draw the boxes that a dataset is missing and using them as training labels, instead of drawing them by hand. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| Fine-tuning | Continuing the training of an already trained network on our own data, so it keeps what it knew and learns the new task. |
+| YOLOE | A variant of YOLO that can find objects named in plain text (for example 'hard hat') without being trained on them. |
+| Zero-shot | Using a model on a task without any training for it, only by describing what to find in words. |
+| Baseline | A simpler or different system that ours is compared with, to show whether the extra work pays off. |
+| CS_Detection | A public dataset of about 10,000 photos with 11 construction machine classes (Roboflow, CC BY 4.0). It labels almost no people. |
+| Construction-PPE | A public dataset of workers photographed up close, about a quarter without a helmet (Ultralytics, AGPL-3.0). |
+| Construction_workers | A public dataset of workers at site distance, labelled by hand (Roboflow, CC BY 4.0). |
+| Peru Construction | A public dataset of 4K photos from rooftop site cameras, hand-labelled. Its workers are tiny, so its scores are reported but decide nothing. |
+| Roboflow, Kaggle, Colab, Drive | Roboflow hosts public datasets. Kaggle and Google Colab provide free GPUs for training. The team's shared Google Drive holds the data, weights and footage, which are never committed to git. |
+| Near-duplicate | A photo that is almost identical to another. If one copy is in training and the other in test, the test score is too optimistic. |
+| Spot check | Looking by eye at a random sample of images with their boxes drawn, to estimate how many boxes are missing or wrong. |
+| Label Studio | A free tool for drawing and correcting boxes on images by hand. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| SH17 | A public PPE dataset and the detectors published with it (YOLOv8, v9, v10). It has head and helmet classes but no 'no vest' class. |
+| mAP@0.5 | Mean average precision at IoU 0.5: one score that summarises precision and recall over all confidence thresholds and classes. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
 This is the story of the project's decisions, oldest first: what we decided, why, and where the evidence is. `docs/decisions.md` holds the formal decision entries, `docs/PLAN.md` the tasks, and `docs/training-data.md` the full reasoning behind the training set. This page connects them in time. Commit hashes point to the change in git.
 
 Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
@@ -29,6 +67,10 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
   - What: CS_Detection labels only machines, so a large COCO YOLO adds person boxes. Boxes mostly inside a machine are dropped, since those are the operators. Borderline boxes go to a list for review.
   - Why: unlabelled people in training photos would teach the detector that workers are background.
 
+<!-- sample:03_pseudo_labelling_good_samples:start -->
+![Training images with correct pseudo-labels, four from each source](samples/03_pseudo_labelling_good_samples.png)
+<!-- sample:03_pseudo_labelling_good_samples:end -->
+
 ## 28 to 29 October: cleaning the data and building the pipeline
 
 - **CS_Detection had to be cleaned before any training** (`f239d81`, `9ec67d4`).
@@ -50,6 +92,18 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
   - Construction Site Safety was dropped. The PPE model choice is scored on Construction-PPE's helmet and vest labels instead, which is fair because the PPE model is never trained (D9).
   - The licence rule in `AGENTS.md` (training data CC BY 4.0 only) was removed, because Construction-PPE is AGPL-3.0.
   - Peru stayed the main detector test, since it comes from fixed site cameras.
+
+<!-- sample:11_cs_detection_nine_copies:start -->
+![The nine copies of one photo in the raw CS_Detection export](samples/11_cs_detection_nine_copies.png)
+<!-- sample:11_cs_detection_nine_copies:end -->
+
+<!-- sample:02_cleaning_cs_detection_removed:start -->
+![CS_Detection photos removed by the cleaning, six random per reason, kept photos in the last row](samples/02_cleaning_cs_detection_removed.png)
+<!-- sample:02_cleaning_cs_detection_removed:end -->
+
+<!-- sample:02_cleaning_construction_ppe_removed:start -->
+![Construction-PPE photos removed by the cleaning, by reason, kept photos in the last row](samples/02_cleaning_construction_ppe_removed.png)
+<!-- sample:02_cleaning_construction_ppe_removed:end -->
 
 ## 30 to 31 October: training, first results and what they changed
 
@@ -78,6 +132,14 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
 - **Evidence made public** (`docs/data-cleaning/README.md`). Every kept and removed photo of both cleaned datasets is listed by name, with example sheets per removal reason, so anyone can check the cleaning against the published datasets.
 - **Charts for the report** (`training/plot_results.py`). The charts compare all detectors on both test sets. They will be drawn once the run's result files are downloaded from Kaggle.
 
+<!-- sample:09_peru_construction_samples:start -->
+![Peru Construction images with their hand-drawn boxes, workers are a few dots](samples/09_peru_construction_samples.png)
+<!-- sample:09_peru_construction_samples:end -->
+
+<!-- sample:03_pseudo_labelling_good_samples:start -->
+![Training images with correct pseudo-labels, four from each source](samples/03_pseudo_labelling_good_samples.png)
+<!-- sample:03_pseudo_labelling_good_samples:end -->
+
 ## November: the tune frames labelled by hand, and one model for people and machines
 
 - **The 130 tune frames labelled by hand.** Every person and machine on the 130 frames from the `tune` clips was boxed in Label Studio: 103 people and 140 machines. Every detector is now scored against those boxes (`training/RESULTS.md`).
@@ -91,6 +153,14 @@ Members are named by their plan letters (A, B, C), as in `docs/PLAN.md`.
   - Speed: a batch of 8 crops at 256 px takes 1.4 s with the YOLOv8l and 84 to 116 ms with the nano models.
   - Accuracy on Construction-PPE worker crops, scored with the node's own rule (`edge_camera/ppe.py`): SH17 YOLOv9t reaches F1 0.78 on helmets and 0.76 on vests on the test split, like the YOLOv8l at about 1/17 of the time. keremberke flags only 28% of the workers without a helmet.
   - Rule change: SH17 boxes helmeted heads as heads and often finds the helmet weakly, so even a weak helmet or vest box now blocks an alarm that rests on something missing (`ppe.weak_box_confidence`, chosen on the train and valid photos).
+
+<!-- sample:04_tune_frames_labelled_sample:start -->
+![Sixteen of the 130 tune frames with their hand-drawn boxes](samples/04_tune_frames_labelled_sample.png)
+<!-- sample:04_tune_frames_labelled_sample:end -->
+
+<!-- sample:08_ppe_candidate_crops:start -->
+![Worker crops of Construction-PPE with the helmet and vest truth used to score the PPE candidates](samples/08_ppe_candidate_crops.png)
+<!-- sample:08_ppe_candidate_crops:end -->
 
 ## Still open
 

@@ -1,5 +1,44 @@
 # Contributing
 
+<!-- reader-summary:start -->
+
+## Summary
+
+How the three team members work together: nothing is pushed straight to the main branch, every task from the plan is one branch and one pull request, each needs a second person's approval and passing automatic checks, and commit messages follow one format. It also says where datasets, weights and footage live (the shared Drive, never git), how internet footage may be used, how privacy is protected, how decisions are logged and what to do when someone is blocked.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Pull request (PR) | A proposed change to the code that a second team member reviews before it is merged into the main branch. |
+| Branch | A separate line of work in git. Each task has its own branch, and finished work is merged into main. |
+| CI | Continuous integration: automatic tests and style checks that run on every proposed change before it is accepted. |
+| Commit and git | git records every change to the files as a numbered 'commit', so the history of the project can be traced. |
+| Task IDs | Labels such as S2-3 in the plan: S is a stage (0 to 5) and the number after the dash is the task in that stage. |
+| Roboflow, Kaggle, Colab, Drive | Roboflow hosts public datasets. Kaggle and Google Colab provide free GPUs for training. The team's shared Google Drive holds the data, weights and footage, which are never committed to git. |
+| Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
+| Architecture document | The design document `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`. It fixes the design decisions D1 to D24. |
+| D and O numbers | D1 to D24 are design decisions fixed in the architecture document; O1 to O8 are its open questions. New ones are logged in docs/decisions.md. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 How the three of us work in this repo. Short.
 
 ## The rules

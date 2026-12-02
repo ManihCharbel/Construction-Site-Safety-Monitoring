@@ -2,7 +2,7 @@
 
 <!-- reader-summary:start -->
 
-## Summary for the reader
+## Summary
 
 A verification report that collects the evidence available so far: how the detector was selected and where it falls short, whether the exported models give the same boxes as the original (export parity), the checks of the geometry (distance, zones, machine activity), a follow-up on the PPE module, how the systems are now compared (the image benchmark), and a Responsible ML section (officers decide, no worker identity, restricted storage). It states plainly which evidence is still missing.
 
@@ -37,9 +37,6 @@ A verification report that collects the evidence available so far: how the detec
 
 
 
-
-
-
 The project implements recorded-video detection, geometric rules, confirmed
 event evidence, an offline event store, and evaluation tooling. This report
 records the evidence available for the course report. The locked system scores
@@ -48,6 +45,14 @@ and independent episode review still need the team's evaluation artifacts.
 ## Detector selection and limitations
 
 The selected detector is fine-tuned YOLOE-26n v2. On the CS_Detection test
+
+<!-- sample:04_tune_frames_labelled_sample:start -->
+![Sixteen of the 130 tune frames with their hand-drawn boxes](samples/04_tune_frames_labelled_sample.png)
+<!-- sample:04_tune_frames_labelled_sample:end -->
+
+<!-- sample:09_peru_construction_samples:start -->
+![Peru Construction images with their hand-drawn boxes, workers are a few dots](samples/09_peru_construction_samples.png)
+<!-- sample:09_peru_construction_samples:end -->
 split it achieved 83.6% precision and 89.5% recall across 1,584 hand-labelled
 machines. On 130 development frames at 640 px it found 91 of 103 people,
 84 of 126 machines with a known type at the correct type, and 108 of 140
@@ -140,6 +145,10 @@ test covers a helmet box near a fractional crop boundary. The PPE measurements
 below were identical before and after the fix.
 
 Using a fresh export of the published CHD YOLO26n checkpoint and 200 validation
+
+<!-- sample:08_ppe_candidate_crops:start -->
+![Worker crops of Construction-PPE with the helmet and vest truth used to score the PPE candidates](samples/08_ppe_candidate_crops.png)
+<!-- sample:08_ppe_candidate_crops:end -->
 images from the [November 2026 Ultralytics Construction-PPE release](https://docs.ultralytics.com/datasets/detect/construction-ppe/),
 the model and rule scored 109/168 missing helmets at 99% precision and 104/126
 missing vests at 85% precision on hand-labelled worker crops. These results

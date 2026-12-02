@@ -1,5 +1,41 @@
 # Footage and evidence privacy
 
+<!-- reader-summary:start -->
+
+## Summary
+
+The rules for handling footage and evidence: use internet video only with a reuse licence or written permission, keep everything outside git in restricted storage, show evidence only to the safety officer and supervisor, never identify or follow workers, blur faces before showing anything in a report, delete all copies at the end of the course, and keep names, phone numbers and site addresses out of the repository. It ends with a template for recording a permission.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Safety officer | The person who receives alerts on a phone, looks at the photos and confirms a real violation or dismisses a false alarm. Nothing is punished automatically. |
+| Tracker and worker ID | A tracker follows each person through the video and gives them an ID. The project deliberately has none, to protect privacy. |
+| Event | One confirmed violation, sent as a short message with three highlighted photos and a short video clip. |
+| Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| Roboflow, Kaggle, Colab, Drive | Roboflow hosts public datasets. Kaggle and Google Colab provide free GPUs for training. The team's shared Google Drive holds the data, weights and footage, which are never committed to git. |
+| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
+| Offline | Nothing needs the internet while the system runs. Alerts travel over the site's own Wi-Fi. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 These implementation rules apply the privacy section of CONTRIBUTING.md and
 the architecture's no-tracking and human-review decisions. Team agreement is
 still required under S0-7; this document does not claim it has been obtained.

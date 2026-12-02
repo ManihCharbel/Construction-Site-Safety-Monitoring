@@ -1,5 +1,48 @@
 # Foundation implementation and PPE handoff
 
+<!-- reader-summary:start -->
+
+## Summary
+
+What was built first so the rest could follow: the path from a recorded video to three photos and a clip, the hub that receives and stores events, the Docker set-up, the export of a trained detector to a form the Pi can run, and the written privacy rules. It also explains how to install and test, how to export and run the detector, how to start the hub and the boundary where the PPE module plugs in, and lists the acceptance work that is still open.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Camera node | A small computer attached to one camera. It runs the whole analysis by itself, with no cloud and no server. |
+| Hub | A second small computer on the site's local Wi-Fi. It receives events from the camera nodes, stores them and serves a web page to the safety officer. |
+| Event | One confirmed violation, sent as a short message with three highlighted photos and a short video clip. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| Parity check | Running the original model and its exported copy on the same images to confirm they give the same boxes. |
+| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
+| FastAPI and SQLite | FastAPI is a Python web framework used by the hub. SQLite is a database stored in one file. |
+| ntfy | A small notification server that runs on the hub and pushes alerts to a phone over local Wi-Fi. |
+| H.264 and FFmpeg | H.264 is the video format phones play. FFmpeg is the program that encodes it. The Pi 5 has no hardware encoder, so a clip is encoded in software only after a violation is confirmed. |
+| Store and forward | If the Wi-Fi drops, the node keeps its events in a local queue and sends them when the link returns, so none is lost or duplicated. |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| Raspberry Pi 5 | A credit-card-sized computer used as the camera node and as the hub. The target has 4 GB of memory and no graphics card, so everything runs on its processor (CPU), at about 5 frames per second per camera. |
+| Pi bring-up | Setting up a new Raspberry Pi and measuring that the software runs on it: camera, speed, memory and temperature. |
+| CI | Continuous integration: automatic tests and style checks that run on every proposed change before it is accepted. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 This work prepares the recorded-video and local delivery path before the PPE
 module is integrated. The shared schema and event-message specification are
 unchanged. The detector training scripts, notebooks, labels, recorded scores,

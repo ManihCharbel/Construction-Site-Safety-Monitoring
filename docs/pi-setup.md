@@ -1,5 +1,42 @@
 # Raspberry Pi preparation
 
+<!-- reader-summary:start -->
+
+## Summary
+
+How to prepare a Raspberry Pi 5 (4 GB) for the system: the operating system, camera, Wi-Fi with the internet off, Python and the NCNN bindings, copying the exported models, a ten-minute detector benchmark, running the node in a container and the 4 GB acceptance run. It is a procedure, not a record of finished measurements.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Raspberry Pi 5 | A credit-card-sized computer used as the camera node and as the hub. The target has 4 GB of memory and no graphics card, so everything runs on its processor (CPU), at about 5 frames per second per camera. |
+| Pi bring-up | Setting up a new Raspberry Pi and measuring that the software runs on it: camera, speed, memory and temperature. |
+| Camera node | A small computer attached to one camera. It runs the whole analysis by itself, with no cloud and no server. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| H.264 and FFmpeg | H.264 is the video format phones play. FFmpeg is the program that encodes it. The Pi 5 has no hardware encoder, so a clip is encoded in software only after a violation is confirmed. |
+| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
+| Latency | How long one step takes, in milliseconds, here per frame or per batch of crops. |
+| Offline | Nothing needs the internet while the system runs. Alerts travel over the site's own Wi-Fi. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 For the connected PPE/geometry service, use [Full node and phone alerts](full-node.md)
 and `compose.pi.yaml` together with the hub stack. The recorded detection/demo
 commands below remain available for diagnostics; they are not the full-node command.

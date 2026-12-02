@@ -1,5 +1,45 @@
 # Work available while PPE is developed
 
+<!-- reader-summary:start -->
+
+## Summary
+
+A short list, written while the PPE module was still being built, of the work that could go ahead without it: geometry, the evaluation harness, officer review, the dashboard, detector export checks and Pi verification. It also records what the foundation adds and which unmerged branches to review before writing new code.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| Geometry layer | The part of the system that maps people to the ground and checks restricted zones and danger zones. |
+| Machine activity | Whether a machine is moving, judged by how much the pixels inside its box change over a few seconds (frame differencing). |
+| Danger zone | A circle of set radius around a machine that is moving. A worker inside it is flagged. A parked machine raises nothing. |
+| Wilson interval | A 95% confidence range for a proportion such as recall, so a small test set is not over-trusted. |
+| False alarm | An alert about a violation that is not there. |
+| Persistence vote | A violation must appear in several of the last few checks (for example 4 of 5) at the same place before it counts, so one bad frame cannot raise an alert. |
+| Rules engine | Turns confirmed violations into events: one alert per violation at a place, a cooldown (30 seconds) before the same one can alert again, a severity level and an escalation if it continues. |
+| Safety officer | The person who receives alerts on a phone, looks at the photos and confirms a real violation or dismisses a false alarm. Nothing is punished automatically. |
+| Branch | A separate line of work in git. Each task has its own branch, and finished work is merged into main. |
+| Pi bring-up | Setting up a new Raspberry Pi and measuring that the software runs on it: camera, speed, memory and temperature. |
+| Task IDs | Labels such as S2-3 in the plan: S is a stage (0 to 5) and the number after the dash is the task in that stage. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 The foundation supplies detector output, a marked evidence demonstration and the
 offline hub path. It does not yet decide that a real worker has violated a rule.
 The PPE owner keeps model selection, crop quality checks, helmet/vest inference

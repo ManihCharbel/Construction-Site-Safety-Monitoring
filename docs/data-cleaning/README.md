@@ -1,5 +1,29 @@
 # What we kept and removed from the training datasets
 
+<!-- reader-summary:start -->
+
+## Summary
+
+The photo-by-photo record of what was kept and removed when two public datasets were cleaned before training: how many photos each had, the reasons for removal (near-duplicates, unclear orientation, too dark, unlabelled night camera frames, licence risk) and where the lists of kept and removed photos are. Anyone can download the published datasets and check the cleaning.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| CS_Detection | A public dataset of about 10,000 photos with 11 construction machine classes (Roboflow, CC BY 4.0). It labels almost no people. |
+| Construction-PPE | A public dataset of workers photographed up close, about a quarter without a helmet (Ultralytics, AGPL-3.0). |
+| Roboflow, Kaggle, Colab, Drive | Roboflow hosts public datasets. Kaggle and Google Colab provide free GPUs for training. The team's shared Google Drive holds the data, weights and footage, which are never committed to git. |
+| Near-duplicate | A photo that is almost identical to another. If one copy is in training and the other in test, the test score is too optimistic. |
+| Train, valid, test | A dataset is split into three: the model learns from train, is tuned on valid, and is scored once on test, which it must never have seen. |
+| Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
 The detector is trained on two public datasets that we cleaned first: CS_Detection (machines) and Construction-PPE (workers up close). Both are open, so anyone can download them and check our work photo by photo. This page explains every removal. The lists below name each photo, and the example sheets (in Drive) show what each kind of removal looks like.
 
 The cleaning only chose which photos to keep. No image was edited, except Construction-PPE photos with black bars, which had the bars cut off (their boxes were moved to match).
@@ -41,7 +65,13 @@ Roboflow's export holds 75,112 files, but only 12,234 distinct photos. Most trai
 
 Each near-duplicate group and each video was then put in a single split, the one most of its photos were in, so no shot sits in two splits. This moved 33 photos between splits. Kept: train 7,204, valid 2,073, test 1,050.
 
-Example sheets: `cs_detection_removed_examples.webp` shows six random photos per reason, with kept photos in the last row, and `cs_detection_near_duplicates.webp` shows near-duplicates next to the photo that was kept, one pair per group of same shots. They are made of dataset photos, so they are kept in the shared Drive folder under `docs/data-cleaning/img/`, not in git (`CONTRIBUTING.md`).
+<!-- sample:02_cleaning_cs_detection_removed:start -->
+![CS_Detection photos removed by the cleaning, six random per reason, kept photos in the last row](../samples/02_cleaning_cs_detection_removed.png)
+<!-- sample:02_cleaning_cs_detection_removed:end -->
+
+<!-- sample:02_cleaning_cs_detection_near_duplicates:start -->
+![CS_Detection near-duplicates next to the photo that was kept](../samples/02_cleaning_cs_detection_near_duplicates.png)
+<!-- sample:02_cleaning_cs_detection_near_duplicates:end -->
 
 ## Construction-PPE
 
@@ -61,7 +91,13 @@ About a quarter of Construction-PPE's photos are augmented copies, turned by som
 
 Every photo was also compared with the detector's test sets (the CS_Detection test split and Peru Construction) and with CS_Detection's training photos. None matched. After grouping same shots into one split, 18 photos moved split. Kept: train 830, valid 96, test 100. Its test split is used as validation when training the detector, because a test set must be hand-labelled and we add pseudo-labelled people to these photos.
 
-Example sheets, in the same Drive folder: `construction_ppe_removed_examples.webp` and `construction_ppe_near_duplicates.webp`.
+<!-- sample:02_cleaning_construction_ppe_removed:start -->
+![Construction-PPE photos removed by the cleaning, by reason, kept photos in the last row](../samples/02_cleaning_construction_ppe_removed.png)
+<!-- sample:02_cleaning_construction_ppe_removed:end -->
+
+<!-- sample:02_cleaning_construction_ppe_near_duplicates:start -->
+![Construction-PPE near-duplicates next to the photo that was kept](../samples/02_cleaning_construction_ppe_near_duplicates.png)
+<!-- sample:02_cleaning_construction_ppe_near_duplicates:end -->
 
 ## Problems we know remain
 

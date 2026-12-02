@@ -1,5 +1,47 @@
 # Event message
 
+<!-- reader-summary:start -->
+
+## Summary
+
+The exact format of the message a camera node sends to the hub for one confirmed violation, with an example, every field explained, the four event types and their severity, the evidence files, the order in which photos and clip are delivered, and what is deliberately never included (no worker ID, no face, no embedding). The node, the hub and the evaluation all read this format, so changing it needs one change that updates all three.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Event | One confirmed violation, sent as a short message with three highlighted photos and a short video clip. |
+| Camera node | A small computer attached to one camera. It runs the whole analysis by itself, with no cloud and no server. |
+| Hub | A second small computer on the site's local Wi-Fi. It receives events from the camera nodes, stores them and serves a web page to the safety officer. |
+| ntfy | A small notification server that runs on the hub and pushes alerts to a phone over local Wi-Fi. |
+| Violation | A worker breaking a safety rule: no helmet, no vest, standing in a restricted zone, or too close to an active machine. These four are the only things the system reports. |
+| Bounding box | The rectangle around an object, given by its left, top, right and bottom pixel positions. Also just called a box. |
+| Persistence vote | A violation must appear in several of the last few checks (for example 4 of 5) at the same place before it counts, so one bad frame cannot raise an alert. |
+| Rules engine | Turns confirmed violations into events: one alert per violation at a place, a cooldown (30 seconds) before the same one can alert again, a severity level and an escalation if it continues. |
+| Restricted zone | An area of the ground, drawn as a polygon on the camera's view, where workers must not be. |
+| Danger zone | A circle of set radius around a machine that is moving. A worker inside it is flagged. A parked machine raises nothing. |
+| Store and forward | If the Wi-Fi drops, the node keeps its events in a local queue and sends them when the link returns, so none is lost or duplicated. |
+| Tracker and worker ID | A tracker follows each person through the video and gives them an ID. The project deliberately has none, to protect privacy. |
+| Safety officer | The person who receives alerts on a phone, looks at the photos and confirms a real violation or dismisses a false alarm. Nothing is punished automatically. |
+| H.264 and FFmpeg | H.264 is the video format phones play. FFmpeg is the program that encodes it. The Pi 5 has no hardware encoder, so a clip is encoded in software only after a violation is confirmed. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 The message a camera node sends to the hub for one confirmed violation. Node, hub and eval all read and write this format. The code that defines it is `Event` in `edge_camera/schema.py`; this page and that class must match, and a test checks that the example below parses.
 
 Changing this format needs one PR that updates the node, the hub, the eval harness and this page together (AGENTS.md rule 8). Bump `schema_version` on any change that an old reader would get wrong.

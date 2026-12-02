@@ -1,5 +1,30 @@
 # CS_Detection: label check and EDA, clean versus unclean
 
+<!-- reader-summary:start -->
+
+## Summary
+
+A label check and a set of charts for the CS_Detection dataset, made before training, comparing the raw download ('unclean') with the cleaned version. Part 1 checks that the boxes are correct with automatic tests and a hand audit of 192 random images. Part 2 describes the dataset with charts: copies per photo, brightness, class balance, box sizes, which classes appear together and leakage between splits.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| CS_Detection | A public dataset of about 10,000 photos with 11 construction machine classes (Roboflow, CC BY 4.0). It labels almost no people. |
+| EDA | Exploratory data analysis: charts and counts that describe a dataset before using it. |
+| Bounding box | The rectangle around an object, given by its left, top, right and bottom pixel positions. Also just called a box. |
+| IoU | Intersection over union: how much two boxes overlap, from 0 (none) to 1 (identical). A detection usually counts as right at 0.5 or more. |
+| Near-duplicate | A photo that is almost identical to another. If one copy is in training and the other in test, the test score is too optimistic. |
+| Train, valid, test | A dataset is split into three: the model learns from train, is tuned on valid, and is scored once on test, which it must never have seen. |
+| Spot check | Looking by eye at a random sample of images with their boxes drawn, to estimate how many boxes are missing or wrong. |
+| Roboflow, Kaggle, Colab, Drive | Roboflow hosts public datasets. Kaggle and Google Colab provide free GPUs for training. The team's shared Google Drive holds the data, weights and footage, which are never committed to git. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
 Made during the CS_Detection cleaning, before training. The charts are in `img/cs_detection_eda/`. The numbers behind them (`tables.json`), the label-check files (`label_check/`) and the photo grids named below are in the shared Drive folder under `datasets/clean/cs_detection_compare/`, because photos are not kept in git. What was kept and removed is in `README.md` in this folder.
 
 "Unclean" is the Roboflow export as downloaded (`unclean/`, 75,112 files). Where a chart compares photos, unclean counts one copy per photo so both sides use the same unit; the chart says which.
@@ -45,6 +70,10 @@ This matches the co-occurrence chart (2.10): the `truck` class never appears in 
 
 **What this means for training:** about 1 image in 16 teaches the model that a visible truck (sometimes a loader) is background. For the danger-zone machines (excavator, loaders, dozer, grader, compactor, cranes), missing boxes were rare in the sample (2 of 192 images).
 
+<!-- sample:13_cs_detection_audit_missing_boxes:start -->
+![CS_Detection hand audit: machines with no box](../samples/13_cs_detection_audit_missing_boxes.png)
+<!-- sample:13_cs_detection_audit_missing_boxes:end -->
+
 ### 1.4 Fixes applied
 
 5 spurious sliver boxes were deleted: each 2 to 9 px thick, lying on empty ground or snow, with the real machine boxed correctly elsewhere in the same image. They are listed with the deleted line in `label_check/removed_boxes.csv`. The 2 other thin boxes found were real distant vehicles and were kept.
@@ -75,6 +104,10 @@ Train in the unclean export is 8.4 files per photo. Valid and test were never au
 ![copies per photo](img/cs_detection_eda/02_copies_per_photo.png)
 
 7,588 photos have 9 copies (3 uploaded versions times 3 export copies). In clean, every photo has exactly 1.
+
+<!-- sample:11_cs_detection_nine_copies:start -->
+![The nine copies of one photo in the raw CS_Detection export](../samples/11_cs_detection_nine_copies.png)
+<!-- sample:11_cs_detection_nine_copies:end -->
 
 ### 2.3 Damaged images
 
@@ -176,11 +209,19 @@ Excavator with dump_truck (1,332 photos) and dump_truck with wheel_loader (606) 
 | no contrast | 6 |
 | salt-and-pepper noise | 2 |
 
+<!-- sample:02_cleaning_cs_detection_removed:start -->
+![CS_Detection photos removed by the cleaning, six random per reason, kept photos in the last row](../samples/02_cleaning_cs_detection_removed.png)
+<!-- sample:02_cleaning_cs_detection_removed:end -->
+
 ### 2.13 Leakage between splits
 
 | | Unclean | Clean |
 |---|---|---|
 | Photos with a near-identical twin in another split | about 1,590 | 0 |
+
+<!-- sample:02_cleaning_cs_detection_near_duplicates:start -->
+![CS_Detection near-duplicates next to the photo that was kept](../samples/02_cleaning_cs_detection_near_duplicates.png)
+<!-- sample:02_cleaning_cs_detection_near_duplicates:end -->
 
 ## Summary
 

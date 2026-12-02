@@ -2,7 +2,7 @@
 
 <!-- reader-summary:start -->
 
-## Summary for the reader
+## Summary
 
 The detector results: the spot check of the pseudo-labels, the fine-tuned YOLO26n against two baselines (stock YOLO26n and zero-shot YOLOE-26n) on the CS_Detection test split and on Peru Construction, the person check on the 130 hand-labelled tune frames, the fine-tuned YOLOE-26n that finds both people and machines, and a comparison with public construction detectors. It also gives size and speed.
 
@@ -35,6 +35,7 @@ The detector results: the spot check of the pseudo-labels, the fine-tuned YOLO26
 ---
 
 
+
 ## S1-2: spot check of the pseudo-labels (2026-10-30)
 
 200 random images, spread evenly over the three source datasets, checked by eye with every box drawn (`spot_check.py`). They were checked on the first labelling pass, when the person labeller read images at 640 px; the training set below has its people labelled at 1280 px. Missed: people or machines with no box, out of the objects really there. Invented: boxes on nothing or with the wrong class.
@@ -47,6 +48,10 @@ The detector results: the spot check of the pseudo-labels, the fine-tuned YOLO26
 | all | 200 | 510 | 12 | 11 | 2.3% | 2.2% |
 
 Every rate is within the 10% limit (`pseudo_label.spot_check_max_rate`), so the pseudo-label thresholds stay as they are. What was kept and removed when the datasets were cleaned is in `docs/data-cleaning/README.md`.
+
+<!-- sample:03_pseudo_labelling_good_samples:start -->
+![Training images with correct pseudo-labels, four from each source](../docs/samples/03_pseudo_labelling_good_samples.png)
+<!-- sample:03_pseudo_labelling_good_samples:end -->
 
 ## S1-5 and S1-10: fine-tuned YOLO26n against two baselines (2026-10-31)
 
@@ -91,6 +96,10 @@ Fine-tuned YOLO26n per class, at 640 px (boxes in brackets):
 | truck (86) | 0.942 | 0.873 | 34 |
 | wheel_loader (188) | 0.920 | 0.925 | 44 |
 
+<!-- sample:10_cs_detection_test_split:start -->
+![CS_Detection test split, machines with their hand labels](../docs/samples/10_cs_detection_test_split.png)
+<!-- sample:10_cs_detection_test_split:end -->
+
 ### Peru Construction: reported only
 
 1,046 images at 3840 x 2160 from rooftop site cameras; 24,501 hand-labelled boxes, 21,151 of them people. Its numbers are reported but decide nothing: most of its workers are about 12 px tall at 640 px, outside our use case (`docs/decisions.md`, "Peru Construction reported, not used to decide").
@@ -119,6 +128,10 @@ What Peru shows:
 - No detector, the teacher included, found any of its 264 dump trucks or 278 trucks. The labels are correct (checked by eye in Label Studio); the trucks are seen almost from straight above, unlike any training image.
 - Tower cranes: teacher 0.328 at 640 px, fine-tuned YOLO26n 0.257, YOLOE-26n 0.224.
 - At 1280 px the fine-tuned model drew 197 false `mobile_crane` boxes, 120 of them on tower cranes. Mobile cranes get a danger zone, so a camera that sees a tower crane could raise false alerts.
+
+<!-- sample:09_peru_construction_samples:start -->
+![Peru Construction images with their hand-drawn boxes, workers are a few dots](../docs/samples/09_peru_construction_samples.png)
+<!-- sample:09_peru_construction_samples:end -->
 
 ### The 130 tune frames: S1-5 person check and S1-10
 
@@ -156,6 +169,10 @@ Fully visible objects:
   - excavators seen from the front or back, which it calls `cement_truck`, `backhoe_loader` or `wheel_loader` in about ten frames, sometimes with a second box in another class on the same machine.
 
   A machine with the wrong class still gets a danger zone, so the right-class misses overstate the zones lost.
+
+<!-- sample:04_tune_frames_labelled_sample:start -->
+![Sixteen of the 130 tune frames with their hand-drawn boxes](../docs/samples/04_tune_frames_labelled_sample.png)
+<!-- sample:04_tune_frames_labelled_sample:end -->
 
 ### Size and speed
 

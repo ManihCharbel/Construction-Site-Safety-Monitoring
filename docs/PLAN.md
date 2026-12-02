@@ -1,5 +1,60 @@
 # Project plan
 
+<!-- reader-summary:start -->
+
+## Summary
+
+The project plan: the architecture turned into numbered tasks across six stages (foundations, detection, PPE, geometry, alerts and delivery, evaluation). Each task has an owner (members A, B or C), a deliverable, a 'done when' check, the tasks it needs and an hour estimate. It also lists the riskiest items first, how the system will be evaluated (all test video comes from the internet with a reuse licence or the owner's permission, nothing is filmed by the team), the critical path, weekly milestones and the gaps found in the architecture document.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Task IDs | Labels such as S2-3 in the plan: S is a stage (0 to 5) and the number after the dash is the task in that stage. |
+| Critical path | The chain of tasks where a delay delays the whole project. |
+| Camera node | A small computer attached to one camera. It runs the whole analysis by itself, with no cloud and no server. |
+| Hub | A second small computer on the site's local Wi-Fi. It receives events from the camera nodes, stores them and serves a web page to the safety officer. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| Pseudo-labelling | Letting a strong model draw the boxes that a dataset is missing and using them as training labels, instead of drawing them by hand. |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| Persistence vote | A violation must appear in several of the last few checks (for example 4 of 5) at the same place before it counts, so one bad frame cannot raise an alert. |
+| Homography | A mapping from image pixels to positions on the ground plane, fitted from at least four points whose ground positions are known. It lets the system measure distances in metres. |
+| Restricted zone | An area of the ground, drawn as a polygon on the camera's view, where workers must not be. |
+| Danger zone | A circle of set radius around a machine that is moving. A worker inside it is flagged. A parked machine raises nothing. |
+| Machine activity | Whether a machine is moving, judged by how much the pixels inside its box change over a few seconds (frame differencing). |
+| Quantization (INT8) | Storing a model's numbers as 8-bit integers instead of 32-bit decimals, which makes it smaller and faster at some risk to accuracy. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| Parity check | Running the original model and its exported copy on the same images to confirm they give the same boxes. |
+| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
+| Store and forward | If the Wi-Fi drops, the node keeps its events in a local queue and sends them when the link returns, so none is lost or duplicated. |
+| Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
+| Wilson interval | A 95% confidence range for a proportion such as recall, so a small test set is not over-trusted. |
+| False alarm | An alert about a violation that is not there. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+| Baseline | A simpler or different system that ours is compared with, to show whether the extra work pays off. |
+| Zero-shot | Using a model on a task without any training for it, only by describing what to find in words. |
+| Architecture document | The design document `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`. It fixes the design decisions D1 to D24. |
+| D and O numbers | D1 to D24 are design decisions fixed in the architecture document; O1 to O8 are its open questions. New ones are logged in docs/decisions.md. |
+| Pi bring-up | Setting up a new Raspberry Pi and measuring that the software runs on it: camera, speed, memory and temperature. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 Source of truth: `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx` (Section 5 for stages, Section 6 for decisions). This file turns the six stages into tasks. It does not redesign anything.
 
 Weeks are numbered, not dated. The dated schedule is kept by the team lead outside the repo.

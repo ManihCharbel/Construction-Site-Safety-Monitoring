@@ -2,7 +2,7 @@
 
 <!-- reader-summary:start -->
 
-## Summary for the reader
+## Summary
 
 Pictures of what was done to the data: one labelled sample of every data source used, examples of what the cleaning removed, good examples of pseudo-labelling, the 130 hand-labelled tune frames, the images of the image benchmark and labelled frames of the test videos. The document gives each dataset's licence and where the step is explained.
 
@@ -28,6 +28,8 @@ Pictures of what was done to the data: one labelled sample of every data source 
 <!-- reader-summary:end -->
 
 ---
+
+
 
 
 ## Each time we used a dataset
@@ -109,3 +111,47 @@ Twelve images of the PPE dataset used in the image benchmark, with the helmet an
 A frame from seven test videos with the hand-labelled workers. Red marks a worker labelled with a violation:
 
 ![Test video frames with the hand-labelled workers](samples/06_test_videos_labelled_sample.png)
+
+## More samples
+
+### The raw CS_Detection export
+
+The Roboflow export held 75,112 files for 12,234 distinct photos. Most training photos appear nine times, as these nine copies of one photo.
+
+![The nine copies of one photo in the raw CS_Detection export](samples/11_cs_detection_nine_copies.png)
+
+### CS_Detection labels with a machine missing
+
+The hand audit of 192 random cleaned images found machines with no box, mostly background trucks.
+
+![CS_Detection hand audit: machines with no box](samples/13_cs_detection_audit_missing_boxes.png)
+
+### Construction_workers photos with no worker labelled
+
+360 photos came with no worker labelled.
+
+![Construction_workers photos that came with no worker labelled](samples/12_construction_workers_unlabelled.png)
+
+### The merged training set
+
+The three datasets after cleaning and pseudo-labelling, merged into `train_set_v1`.
+
+![The merged training set train_set_v1, four images from each source with their boxes](samples/07_training_set_v1_samples.png)
+
+### Worker crops for the PPE candidate test
+
+Workers cut out of Construction-PPE photos, with the helmet and vest truth from its labels.
+
+![Worker crops of Construction-PPE with the helmet and vest truth used to score the PPE candidates](samples/08_ppe_candidate_crops.png)
+
+### Peru Construction
+
+Rooftop site cameras; most workers are about 12 px tall at 640 px.
+
+![Peru Construction images with their hand-drawn boxes, workers are a few dots](samples/09_peru_construction_samples.png)
+
+### The CS_Detection test split
+
+The machine test, with its original hand labels.
+
+![CS_Detection test split, machines with their hand labels](samples/10_cs_detection_test_split.png)

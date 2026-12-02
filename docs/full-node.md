@@ -1,5 +1,49 @@
 # Full node and local phone alerts
 
+<!-- reader-summary:start -->
+
+## Summary
+
+How to run the complete camera pipeline: detector, quality gate, PPE model and rule, geometry, persistence vote, event rules, evidence and uploads. It lists the files needed, how to run on a recorded video, a USB or Pi camera, how to run it in Docker together with the hub, how to check the phone alert and what the checks do and do not prove.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Camera node | A small computer attached to one camera. It runs the whole analysis by itself, with no cloud and no server. |
+| Hub | A second small computer on the site's local Wi-Fi. It receives events from the camera nodes, stores them and serves a web page to the safety officer. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| Quality gate | A filter that drops detections that are too small, too hidden or too unsure to judge fairly. |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| CHD | Construction-Hazard-Detection: a published PPE detector (YOLO26n) by a third party. It is the PPE model the system uses. |
+| Tri-state rule | For every worker and item the system answers wearing, not wearing or can't tell. Only 'not wearing' can raise an alarm. |
+| Persistence vote | A violation must appear in several of the last few checks (for example 4 of 5) at the same place before it counts, so one bad frame cannot raise an alert. |
+| Rules engine | Turns confirmed violations into events: one alert per violation at a place, a cooldown (30 seconds) before the same one can alert again, a severity level and an escalation if it continues. |
+| Event | One confirmed violation, sent as a short message with three highlighted photos and a short video clip. |
+| Homography | A mapping from image pixels to positions on the ground plane, fitted from at least four points whose ground positions are known. It lets the system measure distances in metres. |
+| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| H.264 and FFmpeg | H.264 is the video format phones play. FFmpeg is the program that encodes it. The Pi 5 has no hardware encoder, so a clip is encoded in software only after a violation is confirmed. |
+| Store and forward | If the Wi-Fi drops, the node keeps its events in a local queue and sends them when the link returns, so none is lost or duplicated. |
+| Raspberry Pi 5 | A credit-card-sized computer used as the camera node and as the hub. The target has 4 GB of memory and no graphics card, so everything runs on its processor (CPU), at about 5 frames per second per camera. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 `python -m edge_camera.node` connects the existing exported detector, quality gate,
 PPE model/rule, geometry, persistence vote, event rules, evidence and durable uploads.
 The node uses the team's selected PPE checkpoint and decision rules. `edge_camera.run`

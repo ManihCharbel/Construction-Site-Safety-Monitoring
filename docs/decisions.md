@@ -1,5 +1,49 @@
 # Decisions log
 
+<!-- reader-summary:start -->
+
+## Summary
+
+The log of design decisions taken after the architecture document was written, each with what was decided, why, what was rejected instead and who agreed. It also holds the default technology choices (Python 3.11, FastAPI, ntfy, Docker) and the open items noticed in the architecture document. Notable entries are the training and test data plan, the zero-shot YOLOE-26n baseline, why Peru Construction is reported but decides nothing, the two detector training runs, and the choice of the PPE model (CHD) and the node's settings.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| D and O numbers | D1 to D24 are design decisions fixed in the architecture document; O1 to O8 are its open questions. New ones are logged in docs/decisions.md. |
+| Architecture document | The design document `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`. It fixes the design decisions D1 to D24. |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| YOLO | 'You only look once': a family of fast object-detection networks. The letter n (as in YOLO26n) means the smallest, 'nano', size. |
+| YOLOE | A variant of YOLO that can find objects named in plain text (for example 'hard hat') without being trained on them. |
+| Fine-tuning | Continuing the training of an already trained network on our own data, so it keeps what it knew and learns the new task. |
+| Zero-shot | Using a model on a task without any training for it, only by describing what to find in words. |
+| Baseline | A simpler or different system that ours is compared with, to show whether the extra work pays off. |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| CHD | Construction-Hazard-Detection: a published PPE detector (YOLO26n) by a third party. It is the PPE model the system uses. |
+| SH17 | A public PPE dataset and the detectors published with it (YOLOv8, v9, v10). It has head and helmet classes but no 'no vest' class. |
+| CS_Detection | A public dataset of about 10,000 photos with 11 construction machine classes (Roboflow, CC BY 4.0). It labels almost no people. |
+| Construction-PPE | A public dataset of workers photographed up close, about a quarter without a helmet (Ultralytics, AGPL-3.0). |
+| Construction_workers | A public dataset of workers at site distance, labelled by hand (Roboflow, CC BY 4.0). |
+| Peru Construction | A public dataset of 4K photos from rooftop site cameras, hand-labelled. Its workers are tiny, so its scores are reported but decide nothing. |
+| Pseudo-labelling | Letting a strong model draw the boxes that a dataset is missing and using them as training labels, instead of drawing them by hand. |
+| Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
+| mAP@0.5 | Mean average precision at IoU 0.5: one score that summarises precision and recall over all confidence thresholds and classes. |
+| Precision, recall, F1 | Precision is the share of a model's alarms that are right. Recall is the share of the real cases that it finds. F1 combines the two into one number. |
+| Systems S, S2, B1 to B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B2: SH17 on the whole frame (only in the video tests, not in the image benchmark). B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
+| Colour rule | A baseline with no learned PPE model: it counts pixels in hard-hat colours in the head strip and in vest colours in the torso strip of each worker box. |
+| Cascade | A pipeline where each model hands only what it found to the next: the detector finds workers, then the PPE model looks only at their crops. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| Quantization (INT8) | Storing a model's numbers as 8-bit integers instead of 32-bit decimals, which makes it smaller and faster at some risk to accuracy. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| Latency | How long one step takes, in milliseconds, here per frame or per batch of crops. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
 Decisions made after `architecture/Safety_Monitoring_Architecture_v2.3.docx` was written. The doc owner merges them into Section 6 or 7 at the next revision. D1 to D24 live in the doc and are not repeated here.
 
 ## Template
@@ -71,6 +115,10 @@ architecture lists 8 GB. See [Pi setup](pi-setup.md) for the measurements.
 - Instead of: Peru as the main detector test and S1-5 person check (D25 as first written); dropping Peru entirely, which would hide the numbers; and moving Peru cameras into training if far workers were missed (also D25).
 - Date: 2026-10-30.
 - Agreed by: pending.
+
+<!-- sample:09_peru_construction_samples:start -->
+![Peru Construction images with their hand-drawn boxes, workers are a few dots](samples/09_peru_construction_samples.png)
+<!-- sample:09_peru_construction_samples:end -->
 
 ### Detector run yolo26n_v1: people labelled at 1280 px, person images repeated, gentle fine-tune (proposed)
 - Decision: the node detector run (`yolo26n_v1` on `train_set_v1`) is tuned for person recall in three ways. The COCO labeller (`yolo26x`) reads images at 1280 px (`pseudo_label.input_size`). Every train image with a person is listed twice (`oversample` in `training/configs/training_set.yaml`); valid is not repeated. Training uses MuSGD, which Ultralytics' automatic optimizer chooses, but starts at lr 0.001 instead of its 0.01 (`training/configs/yolo26n_v1.yaml`).

@@ -2,7 +2,7 @@
 
 <!-- reader-summary:start -->
 
-## Summary for the reader
+## Summary
 
 What the `eval` folder is for: the image benchmark that compares the systems on still images of a public PPE dataset with hand-drawn helmet and vest boxes, the PPE candidate checks, the detector metrics and the index of test footage (only links and licences, no video). It says how a false alarm and a caught violation are counted per worker and where the commands to run the benchmark are.
 
@@ -30,12 +30,13 @@ What the `eval` folder is for: the image benchmark that compares the systems on 
 
 
 
-
-
-
 The image benchmark of the systems, the PPE candidate checks (S0-8, S2-1), the detector metrics and the footage index.
 
 PPE candidates (O8): `ppe_candidates.yaml` lists each candidate's source, licence, weights path and how its classes map to the rule's items. `ppe_candidates.py` scores them on worker crops from Construction-PPE with the node's own crop and rule (`edge_camera/ppe.py`); `benchmark_ppe.py` times a batch of 8 crops at 256 px. The weights are in the shared Drive folder under `weights/ppe/`.
+
+<!-- sample:08_ppe_candidate_crops:start -->
+![Worker crops of Construction-PPE with the helmet and vest truth used to score the PPE candidates](../docs/samples/08_ppe_candidate_crops.png)
+<!-- sample:08_ppe_candidate_crops:end -->
 
 `footage_index.csv` lists every test video: its URL, Drive path, licence or permission, and site. No video is stored in git. Columns: `use` is `tune` or `heldout`; `licence` is the clip's licence (for example `CC BY 4.0`, `Pexels`) or `permission` with a note on where the permission is kept.
 
@@ -48,3 +49,8 @@ Results go in `RESULTS.md` in this folder.
 `image_benchmark.py` compares S2, S, the colour rule (B1), zero-shot YOLOE on the crops (B3), zero-shot YOLOE on the whole frame (B4) and a zero-shot TinyCLIP on still images of a public PPE dataset whose helmet and vest boxes were drawn by hand. Every system runs the node's own detector, quality gate, crops and rule, and is scored per worker: a false alarm is a worker called "not wearing" on an item the labels say is worn; a violation is caught when the system says "not wearing" on an item the labels say is missing. Commands and inputs are in the [README](../README.md#reproducing-the-results).
 
 Keep footage, per-frame labels, logs and review packets in private project storage.
+
+<!-- sample:05_image_benchmark_samples:start -->
+![Images of the PPE dataset used in the image benchmark, with the helmet and vest labels](../docs/samples/05_image_benchmark_samples.png)
+<!-- sample:05_image_benchmark_samples:end -->
+
