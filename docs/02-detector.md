@@ -75,6 +75,24 @@ The first fine-tuned model, `yolo26n_v1`, was tuned for person recall: people ps
 (`training/configs/yolo26n_v1.yaml`). It passed S1-5: it misses fewer people than stock COCO
 YOLO26n (18 against 23 of 103).
 
+### Which data informed the choice
+
+The idea came from the 130 tune frames, v2's learning rate was set after seeing v1's recall on the
+CS_Detection test split, and the final pick was made on the tune frames. These were the only two
+hand-labelled detection sets the project had, and the goal was the best detector for the node, so
+both were used to decide. The untouched test is the image benchmark that came after.
+
+The choice holds up:
+
+- The gap on machines is far larger than selection can produce: 84 of 126 by type, against 23 for
+  zero-shot and 2 for stock (p ≤ 2.4 × 10⁻⁹).
+- The test split informed one decision, a single learning rate between two runs, and v2 kept its
+  recall within 1.8 points of the fine-tuned YOLO26n with higher precision.
+- The detector was fixed on 18 November, before the 1,846-image benchmark ran. That benchmark is
+  untouched, and the systems built on this detector catch 75 to 80% of missing helmets and vests
+  there, significantly more than every baseline ([system against baselines](04-system-vs-baselines.md)).
+- The exported models give the same boxes as the trained one (45 of 45 at IoU 0.90).
+
 ## Results in detail
 
 Every detector is scored by `training/evaluate_detector.py` with the same rules: confidence 0.25,

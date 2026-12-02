@@ -1,6 +1,6 @@
 # Responsible ML
 
-Five topics, each tied to evidence in this repository.
+Six topics, each tied to evidence in this repository.
 
 ## 1. Privacy by design
 
@@ -81,3 +81,13 @@ Store a filled record next to the footage in the restricted Drive folder, never 
 
 Team agreement on these rules is task S0-7 in [the plan](PLAN.md); the collaboration rules are in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+
+## 6. When not to use it
+
+- As the only safety control: about 1 in 5 missing helmets and vests is missed (80% caught).
+- To identify, track or rate individual workers.
+- With cameras far above the site (workers under 40 px are not judged), or with moving cameras.
+- For danger zones in metres without a measured ground calibration.
+- For equipment other than helmets and vests, or on a network open to the internet.
+
+The full list with its evidence is in the [README](../README.md#when-not-to-use-it).

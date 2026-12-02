@@ -76,6 +76,20 @@ flowchart LR
 The architecture is fixed in [`docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`](docs/architecture/Safety_Monitoring_Architecture_v2.3.docx).
 Every threshold lives in [`configs/default.yaml`](configs/default.yaml).
 
+## When not to use it
+
+| Situation | What the evidence shows |
+| --- | --- |
+| As the only safety control | S2 catches 80% of missing helmets and vests on the public benchmark, so about 1 in 5 is missed. The officer confirms every alert; nothing is sanctioned automatically ([details](docs/07-responsible-ml.md)) |
+| To identify, track or rate individual workers | The system has no worker ID, no face recognition and no per-worker history, by design ([details](docs/07-responsible-ml.md)) |
+| Cameras far above the site, such as rooftop or crane cameras | Workers about 12 px tall at 640 px: 3.6% of people found on Peru Construction. Workers under 40 px are left unjudged ([details](docs/02-detector.md#peru-construction-reported-out-of-scope)) |
+| Moving cameras: hand-held, panning, drones | Machine activity needs a still camera; a parked truck was flagged active on 34 of 34 samples while the view shifted ([details](docs/05-zones-and-machines.md)) |
+| Danger zones in metres without a ground calibration | Without measured ground references only image-space restricted zones work; danger zones around machines need the calibration ([details](docs/05-zones-and-machines.md#how-to-calibrate-a-camera-and-draw-zones)) |
+| Other equipment: gloves, goggles, harnesses, boots | Only helmets and vests are checked (D1) |
+| Conditions not evaluated | Night and low light were not scored separately; helmets worn over head coverings were not tested; the offline push was built for the ntfy Android app, not iPhones |
+| On a network open to the internet | The hub and ntfy have no user accounts; they must stay on the isolated site Wi-Fi ([details](docs/07-responsible-ml.md)) |
+| Before the Pi measurements | Speed on the Pi is an estimate (about 155 ms per frame with 8 workers) until the one-hour run is done ([details](docs/06-offline-edge-deployment.md#still-to-measure-on-the-pi)) |
+
 ## The system, part by part
 
 | # | Part | Main result |
