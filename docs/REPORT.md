@@ -1,5 +1,45 @@
 # Non-deployment verification report
 
+<!-- reader-summary:start -->
+
+## Summary for the reader
+
+A verification report that collects the evidence available so far: how the detector was selected and where it falls short, whether the exported models give the same boxes as the original (export parity), the checks of the geometry (distance, zones, machine activity), a follow-up on the PPE module, how the systems are now compared (the image benchmark), and a Responsible ML section (officers decide, no worker identity, restricted storage). It states plainly which evidence is still missing.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| Parity check | Running the original model and its exported copy on the same images to confirm they give the same boxes. |
+| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
+| Geometry layer | The part of the system that maps people to the ground and checks restricted zones and danger zones. |
+| Homography | A mapping from image pixels to positions on the ground plane, fitted from at least four points whose ground positions are known. It lets the system measure distances in metres. |
+| Restricted zone | An area of the ground, drawn as a polygon on the camera's view, where workers must not be. |
+| Machine activity | Whether a machine is moving, judged by how much the pixels inside its box change over a few seconds (frame differencing). |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| CHD | Construction-Hazard-Detection: a published PPE detector (YOLO26n) by a third party. It is the PPE model the system uses. |
+| Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
+| Wilson interval | A 95% confidence range for a proportion such as recall, so a small test set is not over-trusted. |
+| False alarm | An alert about a violation that is not there. |
+| Systems S, S2, B1 to B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B2: SH17 on the whole frame (only in the video tests, not in the image benchmark). B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+| Peru Construction | A public dataset of 4K photos from rooftop site cameras, hand-labelled. Its workers are tiny, so its scores are reported but decide nothing. |
+| CS_Detection | A public dataset of about 10,000 photos with 11 construction machine classes (Roboflow, CC BY 4.0). It labels almost no people. |
+| Construction-PPE | A public dataset of workers photographed up close, about a quarter without a helmet (Ultralytics, AGPL-3.0). |
+| Safety officer | The person who receives alerts on a phone, looks at the photos and confirms a real violation or dismisses a false alarm. Nothing is punished automatically. |
+| Tracker and worker ID | A tracker follows each person through the video and gives them an ID. The project deliberately has none, to protect privacy. |
+
+<!-- reader-summary:end -->
+
+---
+
+
+
+
+
+
 The project implements recorded-video detection, geometric rules, confirmed
 event evidence, an offline event store, and evaluation tooling. This report
 records the evidence available for the course report. The locked system scores
@@ -114,23 +154,13 @@ three labelled helmet wearers and zero labelled vest wearers, so collect both
 wearers and non-wearers before changing PPE thresholds. D9 calls for an
 off-the-shelf PPE model.
 
-## Locked system evaluation (S5-2 and S5-3)
+## System evaluation
 
-The repo provides the locked clip selection, the additional shake-tolerant
-pieces, frozen system settings, and the scorer. The primary results need
-event recall with a Wilson interval, false alarms per camera-hour, median and
-p95 time to alert, and coverage. Keep the original locked and extended
-comparisons separate. The S2 variant was added after the initial test-set
-scoring. Identify it as a later variant when reporting results and preserve
-the provenance of the `s2` replay cache built at 800 px.
-[Evaluation protocol](../eval/configs/protocol.yaml)
-[Frozen systems](../eval/configs/systems.yaml)
-
-The final evaluation artifact set needs clip truth, the saved test replays
-for the systems being compared. The
-locked-input check on the accessible checkout found none of the 18 primary
-truth files or six comparison-run metadata files. The available Drive labels
-under `datasets/labels/video_truth/` belong to detector development.
+The systems are now compared on still images with the image benchmark (`eval/image_benchmark.py`,
+see the README). The earlier video evaluation tools and their frozen settings were removed from the
+repository, so the per-hour false alarm numbers measured on the test videos can no longer be
+reproduced from it, although git history keeps the removed files. The S2 variant was added after the first test-set scoring, so it is a later
+variant and not a pre-registered system.
 [Project plan](PLAN.md)
 [Evaluation commands](../eval/README.md)
 
