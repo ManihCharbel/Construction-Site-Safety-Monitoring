@@ -4,7 +4,7 @@
 
 ## Summary
 
-The evaluation results: first the candidate PPE models scored on worker crops from Construction-PPE (precision, recall and F1 for 'not wearing' for helmet and vest, with the reading of the results), then the review of geometry on tuning footage (machine activity and the field checks of zones and danger zones). It records what was tuned and on which photos, so the test split was scored only once.
+The evaluation results: first the system against its baselines on a public PPE image set, step by step with size and time, then the candidate PPE models scored on worker crops from Construction-PPE (precision, recall and F1 for 'not wearing' for helmet and vest, with the reading of the results), then the review of geometry on tuning footage (machine activity and the field checks of zones and danger zones). It records what was tuned and on which photos, so the test split was scored only once.
 
 ## Definitions
 
@@ -32,6 +32,44 @@ The evaluation results: first the candidate PPE models scored on worker crops fr
 ---
 
 
+
+## System against the baselines on still images
+
+The baselines are compared on a public, hand-labelled image set so anyone can reproduce the comparison. 1,846 images of the [Dataset of Personal Protective Equipment](https://doi.org/10.17632/zkzghjvpn2.7) (Mendeley Data, CC BY 4.0; 200 author photos and 1,646 GDUT-HWD images) with hand-drawn helmet and vest boxes. Each image judged alone, no vote. S and S2 were both fixed before this benchmark (S2 on 23 November 2026); nothing was tuned on these images. Helmet and vest counted together. Caught: "not wearing" on a missing item. False alarm: "not wearing" on a worn item. Size: model files on the node. Time: median per image on the laptop (i7-1255U, 4 threads, ONNX Runtime), not the Pi. Script: [`image_benchmark.py`](image_benchmark.py).
+
+| Step | System | Caught (Wilson 95%) | False alarms (Wilson 95%) | Size (MB) | ms per image |
+|---|---|---|---|---|---|
+| 1. Detector and colour rule, no PPE model | B1 | 814 of 1,493, 54.5% (52.0 to 57.0) | 171 of 2,543, 6.7% (5.8 to 7.8) | 9.4 | 69 |
+| 2. Zero-shot YOLOE-26n on the crops | B3 | 883 of 1,493, 59.1% (56.6 to 61.6) | 514 of 2,543, 20.2% (18.7 to 21.8) | 19.8 | 133 |
+| 3. Trained PPE detector (CHD) on the crops | **S** | **1,113 of 1,493, 74.5% (72.3 to 76.7)** | **100 of 2,543, 3.9% (3.2 to 4.8)** | 18.6 | 121 |
+| 4. S with small-worker settings | **S2** | **1,193 of 1,492, 80.0% (77.9 to 81.9)** | **121 of 2,520, 4.8% (4.0 to 5.7)** | 18.7 | 174 |
+| No cascade: zero-shot YOLOE-26s on the whole frame | B4 | 1,011 of 1,916, 52.8% (50.5 to 55.0) | 607 of 3,335, 18.2% (16.9 to 19.5) | 39.7 | 298 |
+| Zero-shot TinyCLIP on head and torso crops | TinyCLIP | 1,111 of 1,493, 74.4% (72.1 to 76.6) | 322 of 2,543, 12.7% (11.4 to 14.0) | 40.5 | 358 |
+
+- S, B1, B3 and TinyCLIP judge the same worker boxes; S2 and B4 find their own workers.
+- Latency: median of 100 images; only the order of the systems is reliable.
+
+**Paired tests.** Difference in percentage points, system minus baseline, with a 95% bootstrap interval over images (10,000 resamples, seed 0). p is McNemar's exact test when both judge the same workers, else the bootstrap's; Holm-corrected across the four baselines for each system and metric.
+
+| System | Baseline | Caught, points (95%) | Holm p | False alarms, points (95%) | Holm p | Test |
+|---|---|---|---|---|---|---|
+| S2 | B1 colour rule | +25.4 (+22.1 to +28.9) | < 0.001 | -1.9 (-3.4 to -0.4) | 0.013 | bootstrap |
+| S2 | B3 YOLOE-26n on crops | +20.8 (+17.5 to +24.2) | < 0.001 | -15.4 (-17.4 to -13.5) | < 0.001 | bootstrap |
+| S2 | B4 YOLOE-26s whole frame | +27.2 (+23.7 to +30.7) | < 0.001 | -13.4 (-15.5 to -11.4) | < 0.001 | bootstrap |
+| S2 | TinyCLIP | +5.5 (+2.5 to +8.6) | < 0.001 | -7.9 (-9.7 to -6.0) | < 0.001 | bootstrap |
+| S | B1 colour rule | +20.0 (+16.2 to +23.9) | < 0.001 | -2.8 (-4.3 to -1.3) | < 0.001 | McNemar |
+| S | B3 YOLOE-26n on crops | +15.4 (+11.6 to +19.2) | < 0.001 | -16.3 (-18.3 to -14.3) | < 0.001 | McNemar |
+| S | B4 YOLOE-26s whole frame | +21.8 (+18.0 to +25.6) | < 0.001 | -14.3 (-16.4 to -12.2) | < 0.001 | bootstrap |
+| S | TinyCLIP | +0.1 (-3.0 to +3.3) | 0.964 | -8.7 (-10.5 to -6.9) | < 0.001 | McNemar |
+
+S2 catches significantly more and raises significantly fewer false alarms than every baseline. S does too, except that its catch rate equals TinyCLIP's. Run on 2 December 2026.
+
+## Baselines for the detector
+
+The detector's baselines are stock COCO YOLO26n and zero-shot YOLOE-26n, scored on the 130 hand-labelled tune frames ([detector results](../training/RESULTS.md)). Exact McNemar bounds, which hold whatever the pairing of the objects:
+
+- **Machines by their right class:** the selected fine-tuned YOLOE-26n v2 finds 84 of 126 against 23 for zero-shot YOLOE-26n and 2 for stock COCO YOLO26n. p is at most 2.4 × 10⁻⁹ against zero-shot and about 10⁻²² against stock.
+- **People:** zero-shot YOLOE-26n finds 96 of 103 against 91 for v2. Even if every one of the 5 differences went the same way, p would be 0.0625, so this gap is not significant. v2 against stock COCO (91 against 80) can be anywhere from p 0.001 to 0.44 depending on the pairing, which these counts do not give.
 
 ## PPE candidates on Construction-PPE (S2-1)
 

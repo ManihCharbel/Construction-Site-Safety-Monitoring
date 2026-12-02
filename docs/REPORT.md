@@ -22,7 +22,7 @@ A verification report that collects the evidence available so far: how the detec
 | Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
 | Wilson interval | A 95% confidence range for a proportion such as recall, so a small test set is not over-trusted. |
 | False alarm | An alert about a violation that is not there. |
-| Systems S, S2, B1 to B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B2: SH17 on the whole frame (only in the video tests, not in the image benchmark). B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
+| Systems S, S2, B1, B3, B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
 | Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
 | Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
 | Peru Construction | A public dataset of 4K photos from rooftop site cameras, hand-labelled. Its workers are tiny, so its scores are reported but decide nothing. |
@@ -39,8 +39,9 @@ A verification report that collects the evidence available so far: how the detec
 
 The project implements recorded-video detection, geometric rules, confirmed
 event evidence, an offline event store, and evaluation tooling. This report
-records the evidence available for the course report. The locked system scores
-and independent episode review still need the team's evaluation artifacts.
+records the evidence available for the course report. The system's comparison
+with its baselines on still images is in
+[the evaluation results](../eval/RESULTS.md).
 
 ## Detector selection and limitations
 
@@ -165,13 +166,14 @@ off-the-shelf PPE model.
 
 ## System evaluation
 
-The systems are now compared on still images with the image benchmark (`eval/image_benchmark.py`,
-see the README). The earlier video evaluation tools and their frozen settings were removed from the
-repository, so the per-hour false alarm numbers measured on the test videos can no longer be
-reproduced from it, although git history keeps the removed files. The S2 variant was added after the first test-set scoring, so it is a later
-variant and not a pre-registered system.
+- Baselines, on 1,846 still images of a public PPE dataset: S2 caught 80% of missing helmets and
+  vests with false alarms on 4.8% of worn items, S 75% and 3.9%. Colour rule 55% and 6.7%,
+  zero-shot YOLOE-26n on the crops 59% and 20%, zero-shot YOLOE-26s on the whole frame 53% and
+  18%, TinyCLIP 74% and 13%. S2 is significantly better than every baseline on both (paired
+  tests, Holm-corrected, p ≤ 0.013). A public set, so anyone can reproduce it.
+
+Table and commands: [eval/RESULTS.md](../eval/RESULTS.md).
 [Project plan](PLAN.md)
-[Evaluation commands](../eval/README.md)
 
 The footage index records the known source licences and permission notes.
 Complete the missing source URLs and written-permission references privately

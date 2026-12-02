@@ -138,6 +138,38 @@ def test_results_table_lists_every_system(tmp_path):
     assert "B2" not in table
 
 
+def test_mcnemar_items_pairs_the_same_workers_and_truth():
+    labels = [[1, 10, 0, 50, 30]]  # helmet missing
+    images = {str(i): {"labels": labels} for i in range(8)}
+    box = Box(0, 0, 100, 300)
+    flags = ib.item_calls(images, lambda rec: [(box, NW, CT)])
+    quiet = ib.item_calls(images, lambda rec: [(box, W, CT)])
+    assert len(flags) == 8 and all(v == ("no", True) for v in flags.values())
+    # 8 discordant pairs all one way: exact two-sided p = 2 / 2**8
+    assert ib.mcnemar_items(flags, quiet, "no") == pytest.approx(2 / 256)
+    assert ib.mcnemar_items(flags, quiet, "wear") == 1.0
+
+
+def test_bootstrap_rates_resample_images_for_both_systems_alike():
+    a = np.array([[1, 1, 0, 1]] * 20, dtype=float)
+    b = np.array([[0, 1, 1, 1]] * 20, dtype=float)
+    caught, alarms = ib.bootstrap_rates(a, b, resamples=50)
+    assert np.allclose(caught, 1.0) and np.allclose(alarms, -1.0)
+    same_c, _ = ib.bootstrap_rates(a, a, resamples=50)
+    assert np.allclose(same_c, 0.0)
+
+
+def test_compare_table_lists_every_baseline_for_each_system():
+    text = {"helmet": np.eye(2), "vest": np.eye(2)}
+    labels = [[1, 10, 0, 50, 30]]
+    rec = {"source": "GDUT-HWD", "labels": labels, "s2": {"det": [], "passed": [], "regions": []}}
+    rec["s"] = {"det": [], "passed": [], "regions": [], "chd": [], "zs_n": [], "colour": []}
+    rec["ff_zs_s"] = []
+    table = ib.compare_table({"text": text, "images": {"a": rec, "b": rec}})
+    for base in ib.BASELINES:
+        assert f"| S2 | {base} |" in table and f"| S | {base} |" in table
+
+
 def make_dataset(tmp_path):
     root = tmp_path / "download"
     rows = [

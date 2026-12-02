@@ -25,6 +25,7 @@ system says "not wearing" on an item the labels say is missing. "Can't tell" cou
     python -m eval.image_benchmark run --dataset <unzipped download> \
         --gdut data/image_benchmark/gdut --out data/image_benchmark/raw.pkl
     python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl
+    python -m eval.image_benchmark compare --raw data/image_benchmark/raw.pkl
     python -m eval.image_benchmark time --dataset <unzipped download> \
         --gdut data/image_benchmark/gdut
 
@@ -54,6 +55,7 @@ import numpy as np
 from edge_camera.config import load_config
 from edge_camera.ppe import PPEBox, decide
 from edge_camera.schema import Box, Detection, PPEState
+from eval.stats import bootstrap_p, holm, mcnemar_exact, wilson
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs" / "default.yaml"
@@ -294,21 +296,141 @@ def score_system(
     return s
 
 
+def interval(k: int, n: int) -> str:
+    lo, hi = wilson(k, n)
+    return f"{100 * k / max(n, 1):.1f}% ({100 * lo:.1f} to {100 * hi:.1f})"
+
+
 def results_table(raw: dict, source: str | None = None) -> str:
     rows = [
-        "| System | Items wearing | False alarms | Items not wearing | Caught | Missed |",
+        "| System | Items wearing | False alarms (Wilson 95%) | Items not wearing "
+        "| Caught (Wilson 95%) | Missed |",
         "|---|---|---|---|---|---|",
     ]
     base_ppe = load_config(CONFIG)["ppe"]
     for name, fn in systems(base_ppe, raw["text"]).items():
         s = score_system(raw["images"], fn, source)
-        fa_rate = 100 * s.false_alarms / max(s.wearing, 1)
-        catch_rate = 100 * s.caught / max(s.not_wearing, 1)
         rows.append(
-            f"| {name} | {s.wearing:,} | {s.false_alarms} ({fa_rate:.1f}%) "
-            f"| {s.not_wearing:,} | {s.caught:,} ({catch_rate:.0f}%) | {s.missed} |"
+            f"| {name} | {s.wearing:,} | {s.false_alarms} = {interval(s.false_alarms, s.wearing)} "
+            f"| {s.not_wearing:,} | {s.caught:,} = {interval(s.caught, s.not_wearing)} "
+            f"| {s.missed} |"
         )
     return "\n".join(rows)
+
+
+# ----------------------------------------------------------------------------------------------
+# Paired comparison of a system with each baseline
+
+# Systems that judge S's worker boxes, so their answers pair item by item.
+SAME_WORKERS = {"S", "TinyCLIP zero-shot", "B1 colour rule", "B3 YOLOE-26n on crops"}
+BASELINES = [
+    "B1 colour rule",
+    "B3 YOLOE-26n on crops",
+    "B4 YOLOE-26s whole frame",
+    "TinyCLIP zero-shot",
+]
+
+
+def item_calls(images: dict[str, dict], workers_of: Callable[[dict], list[Worker]]) -> dict:
+    """(image, worker box, item) -> (truth, called not wearing), for every item with a truth."""
+    out = {}
+    for name, rec in images.items():
+        for box, helmet, vest in workers_of(rec):
+            truth = truth_of(box, rec["labels"])
+            for item, state in (("helmet", helmet), ("vest", vest)):
+                if truth[item]:
+                    out[(name, *box.as_list(), item)] = (truth[item], state is NW)
+    return out
+
+
+def mcnemar_items(a: dict, b: dict, truth: str) -> float:
+    """Exact McNemar test on the items both systems judged with the given truth."""
+    keys = [k for k in a.keys() & b.keys() if a[k][0] == truth]
+    only_a = sum(a[k][1] and not b[k][1] for k in keys)
+    only_b = sum(b[k][1] and not a[k][1] for k in keys)
+    return mcnemar_exact(only_a, only_b)
+
+
+def image_counts(images: dict[str, dict], workers_of: Callable[[dict], list[Worker]]) -> np.ndarray:
+    """Per image, in a fixed order: caught, items not wearing, false alarms, items wearing."""
+    rows = []
+    for name in sorted(images):
+        s = score_system({name: images[name]}, workers_of)
+        rows.append((s.caught, s.not_wearing, s.false_alarms, s.wearing))
+    return np.array(rows, dtype=float).reshape(-1, 4)
+
+
+def bootstrap_rates(
+    a: np.ndarray, b: np.ndarray, resamples: int = 10000, seed: int = 0, chunk: int = 1000
+) -> tuple[np.ndarray, np.ndarray]:
+    """Resampled differences a - b of the catch rate and of the false alarm rate, with the
+    images drawn with replacement and the same draw for both systems."""
+    rng = np.random.default_rng(seed)
+    n = len(a)
+    caught, alarms = [], []
+    for start in range(0, resamples, chunk):
+        w = rng.multinomial(n, np.full(n, 1 / n), size=min(chunk, resamples - start))
+        sa, sb = w @ a, w @ b
+        with np.errstate(divide="ignore", invalid="ignore"):
+            caught.append(sa[:, 0] / sa[:, 1] - sb[:, 0] / sb[:, 1])
+            alarms.append(sa[:, 2] / sa[:, 3] - sb[:, 2] / sb[:, 3])
+    return np.concatenate(caught), np.concatenate(alarms)
+
+
+def difference(values: np.ndarray, observed: float) -> str:
+    values = values[~np.isnan(values)]
+    if not values.size:
+        return "n/a"
+    lo, hi = np.percentile(values, [2.5, 97.5])
+    return f"{100 * observed:+.1f} ({100 * lo:+.1f} to {100 * hi:+.1f})"
+
+
+def compare_table(raw: dict, primaries: tuple[str, ...] = ("S2", "S")) -> str:
+    """Each primary against each baseline: the difference in catch rate and in false alarm rate
+    (points, 95% bootstrap interval over images), with Holm-corrected p across the baselines.
+    The p-value is McNemar's exact test when both judge the same workers, else the bootstrap's."""
+    images = raw["images"]
+    fns = systems(load_config(CONFIG)["ppe"], raw["text"])
+    counts = {name: image_counts(images, fns[name]) for name in (*primaries, *BASELINES)}
+    calls = {name: item_calls(images, fns[name]) for name in SAME_WORKERS}
+    rows = [
+        "| System | Baseline | Caught, difference in points (95%) | Holm p "
+        "| False alarms, difference in points (95%) | Holm p | Test |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for primary in primaries:
+        found = []
+        for base in BASELINES:
+            a, b = counts[primary], counts[base]
+            boot_c, boot_f = bootstrap_rates(a, b)
+            ta, tb = a.sum(0), b.sum(0)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                obs_c = ta[0] / ta[1] - tb[0] / tb[1]
+                obs_f = ta[2] / ta[3] - tb[2] / tb[3]
+            if primary in SAME_WORKERS and base in SAME_WORKERS:
+                p_c = mcnemar_items(calls[primary], calls[base], "no")
+                p_f = mcnemar_items(calls[primary], calls[base], "wear")
+                test = "McNemar"
+            else:
+                p_c = bootstrap_p(boot_c[~np.isnan(boot_c)].tolist())
+                p_f = bootstrap_p(boot_f[~np.isnan(boot_f)].tolist())
+                test = "bootstrap"
+            found.append(
+                (base, difference(boot_c, obs_c), p_c, difference(boot_f, obs_f), p_f, test)
+            )
+        adj_c = holm([f[2] for f in found])
+        adj_f = holm([f[4] for f in found])
+        for (base, dc, _, df, _, test), pc, pf in zip(found, adj_c, adj_f, strict=True):
+            rows.append(
+                f"| {primary} | {base} | {dc} | {pvalue(pc)} | {df} | {pvalue(pf)} | {test} |"
+            )
+    return "\n".join(rows)
+
+
+def pvalue(p: float) -> str:
+    if np.isnan(p):
+        return "n/a"
+    return "< 0.001" if p < 0.001 else f"{p:.3f}"
 
 
 # ----------------------------------------------------------------------------------------------
@@ -578,6 +700,8 @@ def main() -> None:
     c = sub.add_parser("score", help="print the results table from the saved outputs")
     c.add_argument("--raw", type=Path, required=True)
     c.add_argument("--source", help="only images whose source starts with this, e.g. GDUT-HWD")
+    e = sub.add_parser("compare", help="paired tests of S2 and S against each baseline")
+    e.add_argument("--raw", type=Path, required=True)
     d = sub.add_parser("time", help="size and latency of each system on this machine")
     d.add_argument("--dataset", type=Path, required=True)
     d.add_argument("--gdut", type=Path, required=True)
@@ -588,6 +712,8 @@ def main() -> None:
         run(args.dataset, args.gdut, args.out, args.limit, not args.no_clip)
     elif args.cmd == "score":
         print(results_table(pickle.loads(args.raw.read_bytes()), args.source))
+    elif args.cmd == "compare":
+        print(compare_table(pickle.loads(args.raw.read_bytes())))
     else:
         print(timing(args.dataset, args.gdut))
 

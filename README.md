@@ -124,6 +124,23 @@ Wi-Fi to a web app on the safety officer's phone.
 
 **No internet. No server room. No tracking. No face recognition.**
 
+## Results at a glance
+
+Against the baselines on 1,846 hand-labelled still images of a public PPE dataset
+([full results](eval/RESULTS.md)). The set is public so anyone can reproduce the comparison. S and
+S2 were both fixed before this benchmark; nothing was tuned on these images. S2 catches
+significantly more and raises significantly fewer false alarms than every baseline (paired tests,
+Holm-corrected, p ≤ 0.013).
+
+| System | Missing items caught | False alarms on worn items |
+| --- | --- | --- |
+| **S2**, the node's configuration | **1,193 (80%)** | **121 (4.8%)** |
+| **S**, the same cascade with its first settings | **1,113 (75%)** | **100 (3.9%)** |
+| B1 colour rule, no learned PPE model | 814 (55%) | 171 (6.7%) |
+| B3 zero-shot YOLOE-26n on the worker crops | 883 (59%) | 514 (20%) |
+| B4 zero-shot YOLOE-26s on the whole frame | 1,011 (53%) | 607 (18%) |
+| TinyCLIP zero-shot on head and torso crops | 1,111 (74%) | 322 (13%) |
+
 ---
 
 ## How it works
@@ -193,93 +210,42 @@ Every data source we used, what the cleaning removed, good pseudo-labels, the 13
 
 ## Reproducing the results
 
-Every evaluation command reads its settings from files in git and appends a line to
-`data/system_eval/run_log.jsonl` with the commit and the hashes of the systems file, node
-config and protocol. Each report records the same hashes. Bootstrap intervals use a fixed
-seed (`statistics.bootstrap_seed` in [`eval/configs/protocol.yaml`](eval/configs/protocol.yaml)).
+Datasets and weights live in private project storage. Copy them into the repo folder, keeping
+the paths:
 
-### 1. Inputs
+| Path | Contents |
+| --- | --- |
+| `data/mendeley_ppe2286/raw/PPE2286y.zip` | The [Dataset of Personal Protective Equipment](https://doi.org/10.17632/zkzghjvpn2.7) download (Mendeley Data, CC BY 4.0): `provenance_manifest.csv`, the 200 author photos and the labels of all 1,846 images |
+| `data/mendeley_ppe2286/upstream/gdut/GDUT-HWD.zip` | The GDUT-HWD images, from the Google Drive link in the [GDUT-HWD repository](https://github.com/wujixiu/helmet-detection) |
+| `weights/detector/export/` | `yoloe26n_v2.onnx` (640 px) and `yoloe26n_v2_800.onnx` with their manifests |
+| `data/system_eval/models/` | PPE exports with class maps: `chd`, `yoloe26n_zs`, `yoloe26s_zs` (`.onnx` and `.json`) |
 
-Copy these from private project storage into the repo folder, keeping the paths:
-
-| Path | Contents | Needed for |
-| --- | --- | --- |
-| `data/system_eval/truth/` | Hand-labelled ground truth, one JSON per clip | Every step |
-| `data/system_eval/runs/test/` | Saved test replays of the frozen systems | Re-scoring (step 2) |
-| `footage/` | Evaluation clips, at the paths in [`eval/configs/clips.yaml`](eval/configs/clips.yaml) | Re-running (step 3) |
-| `weights/detector/export/` | `yoloe26n_v2.onnx` (640 px) and `yoloe26n_v2_800.onnx` with their manifests | Re-running |
-| `data/system_eval/models/` | PPE exports with class maps: `chd`, `sh17_v9t` (B2, video tests only; left out of the image benchmark because the SH17 dataset is not made for construction sites), `yoloe26n_zs`, `yoloe26s_zs` (`.onnx` and `.json`) | Re-running |
-| `data/mendeley_ppe2286/` | The [Dataset of Personal Protective Equipment](https://doi.org/10.17632/zkzghjvpn2.7) (Mendeley Data, CC BY 4.0): the 200 author photos and labels from the download, plus the GDUT-HWD images resized to 640 x 640 | Image benchmark |
-| Hugging Face cache | `wkcn/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M`, downloaded by the `transformers` library on first use | Image benchmark (TinyCLIP) |
-
-### 2. Re-score the saved test replays
-
-This step uses no model. It checks the inputs against the frozen settings in
-[`eval/configs/systems.yaml`](eval/configs/systems.yaml) and the locked clip list, then scores.
+### 1. Run the system and its baselines on the still-image benchmark
 
 ```bash
-python -m eval.locked_score --truth data/system_eval/truth \
-  --runs data/system_eval/runs/test --systems S2 S B1 B2 B3 B4 \
-  --primary S2 --include-shake --check-only
-
-python -m eval.locked_score --truth data/system_eval/truth \
-  --runs data/system_eval/runs/test --systems S2 S B1 B2 B3 B4 \
-  --primary S2 --include-shake --out data/system_eval/reports/locked_rerun
+pip install transformers torch pillow   # TinyCLIP only
+python -c "import zipfile; zipfile.ZipFile('data/mendeley_ppe2286/raw/PPE2286y.zip').extractall('data/mendeley_ppe2286/x')"
+python -m eval.image_benchmark prepare --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --gdut-zip data/mendeley_ppe2286/upstream/gdut/GDUT-HWD.zip --out data/mendeley_ppe2286/full
+python -m eval.image_benchmark run --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --gdut data/mendeley_ppe2286/full --out data/image_benchmark/raw.pkl
+python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl
+python -m eval.image_benchmark compare --raw data/image_benchmark/raw.pkl
+python -m eval.image_benchmark time --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --gdut data/mendeley_ppe2286/full
 ```
 
-`--include-shake` scores the full 31-clip test set ([`test_selection.yaml`](eval/configs/test_selection.yaml)
-plus [`test_selection_shake.yaml`](eval/configs/test_selection_shake.yaml)). Leave it out to score the
-original 18 locked clips only. The report is written as `report.md` and `report.json`.
+`prepare` resizes the 1,646 GDUT-HWD images to 640 × 640 and names them after their labels.
+`run` saves every system's answer for every worker (about 35 minutes on the laptop); `score`
+and `compare` read that file. `--limit 20` runs a few images as a check; `--no-clip` leaves
+TinyCLIP out. `time` is the laptop time per image, not a Raspberry Pi number.
 
-### 3. Re-run the systems from video
-
-The systems run in two passes. First a cache stores the detector, gate and PPE outputs per
-frame. Then each replay applies a system's rule and vote to the cache.
-
-**S2, the node's configuration** (800 px detector, 40 px gate, CHD on the crops):
-
-```bash
-for set in dev test; do
-  python -m eval.run_system cache --set $set --tag s2 --ppe chd \
-    --detector weights/detector/export/yoloe26n_v2_800.onnx --input-size 800 --gate-min-height 40
-done
-python -m eval.run_system grid --set dev --kind S2      # tunes confidence and vote on dev
-python -m eval.run_system replay --set test --tag s2 --only S2 \
-  --systems eval/configs/systems.yaml --out data/system_eval/runs/test_rerun
-```
-
-**S and the baselines B1 to B4.** These were cached and replayed with the earlier node config:
-640 px detector and an 80 px gate. Set `detector.input_size: 640` and
-`quality_gate.min_box_height_px: 80` in `configs/default.yaml` first, then:
-
-```bash
-for set in dev test; do
-  python -m eval.run_system cache --set $set --ppe chd yoloe26n_zs \
-    --full-frame sh17_v9t yoloe26s_zs
-done
-for kind in S colour B2 B3 B4; do python -m eval.run_system grid --set dev --kind $kind; done
-python -m eval.run_system replay --set test --only S B1 B2 B3 B4 \
-  --systems eval/configs/systems.yaml --out data/system_eval/runs/test_rerun
-```
-
-Restore the config afterwards. Then score `data/system_eval/runs/test_rerun` with the
-commands in step 2.
-
-The dev grids write `data/system_eval/runs/grid_dev/<kind>/grid.json`. The frozen settings in
-`systems.yaml` are the points those grids chose, by the most dev hits minus dev false alarms
-(`tuning.selection` in the protocol). S, B1 and B2 were frozen before the test set was scored.
-B3, B4 and S2 were added afterwards, as marked in `systems.yaml`.
-
-### 4. Other results
+### 2. Other results
 
 | Result | Where it is written | How to reproduce |
 | --- | --- | --- |
+| System against the baselines on still images | [`eval/RESULTS.md`](eval/RESULTS.md) | Step 1 |
 | Detector training and scores | [`training/RESULTS.md`](training/RESULTS.md) | Notebooks 1 to 4 and `evaluate_detector.py` in [`training/README.md`](training/README.md) |
 | Detector charts | [`docs/results/`](docs/results/README.md) | "Drawing them again" in that folder's README |
 | PPE candidates on Construction-PPE | [`eval/RESULTS.md`](eval/RESULTS.md) | `eval/ppe_candidates.py` and `eval/benchmark_ppe.py` ([eval README](eval/README.md)) |
 | Export parity, geometry, PPE follow-up | [`docs/REPORT.md`](docs/REPORT.md) | [Geometry guide](docs/geometry.md) and `training/parity_check.py` |
-| Image benchmark of S2, S, B1, B3, B4 and TinyCLIP on the PPE dataset | `data/system_eval/reports/image_benchmark_results.md` (not in git) | Scripts are not in the repo yet |
-| Pi timing estimate | `data/system_eval/reports/` | `python -m eval.constraint time` and `replay` ([`eval/constraint.py`](eval/constraint.py)) |
 
 ## Repository layout
 

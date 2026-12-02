@@ -29,7 +29,7 @@ The log of design decisions taken after the architecture document was written, e
 | Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
 | mAP@0.5 | Mean average precision at IoU 0.5: one score that summarises precision and recall over all confidence thresholds and classes. |
 | Precision, recall, F1 | Precision is the share of a model's alarms that are right. Recall is the share of the real cases that it finds. F1 combines the two into one number. |
-| Systems S, S2, B1 to B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B2: SH17 on the whole frame (only in the video tests, not in the image benchmark). B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
+| Systems S, S2, B1, B3, B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
 | Colour rule | A baseline with no learned PPE model: it counts pixels in hard-hat colours in the head strip and in vest colours in the torso strip of each worker box. |
 | Cascade | A pipeline where each model hands only what it found to the next: the detector finds workers, then the PPE model looks only at their crops. |
 | Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
@@ -141,7 +141,7 @@ architecture lists 8 GB. See [Pi setup](pi-setup.md) for the measurements.
 
 ### O8 PPE model: Construction-Hazard-Detection (CHD) yolo26n (proposed)
 - Decision: the node's PPE model is the Construction-Hazard-Detection (CHD) yolo26n, run on the gated person crops. It replaces SH17 YOLOv9t, the front-runner in the laptop results of 2026-11-18. The node config (`configs/default.yaml`) is the proposed cascade S2: detector at 800 px, gate minimum 40 px, CHD confidence 0.25, vote 4 of 5, and a missing vest read as not wearing.
-- Why: on the locked test set S2 is better than the colour rule (B1), SH17 on the whole frame (B2), zero-shot YOLOE-26n on the crops (B3) and zero-shot YOLOE-26s on the whole frame (B4). About 155 ms per frame with 8 workers on the Pi estimate, within the 200 ms budget. S2 was designed after the test set had been seen, so footage no system has seen would confirm it (`eval/docs/VERDICT.md`).
+- Why: on 1,846 still images of a public PPE dataset S2 catches 80% of missing helmets and vests with false alarms on 4.8% of worn items, against 55% and 6.7% for the colour rule (B1), 59% and 20% for zero-shot YOLOE-26n on the crops (B3) and 53% and 18% for zero-shot YOLOE-26s on the whole frame (B4) (`eval/RESULTS.md`); every difference is significant (paired tests, Holm-corrected). About 155 ms per frame with 8 workers on the Pi estimate, within the 200 ms budget. S2 was fixed before the image benchmark ran.
 - Instead of: SH17 YOLOv9t on crops or the whole frame; Vinayakmane47 (YOLOv8l, too slow); keremberke (helmets only).
 - Licence: AGPL-3.0, the same as YOLO26n (O1). Weights: `weights/baselines/chd_yihong1120/yolo26n.pt`, source https://github.com/yihong1120/Construction-Hazard-Detection.
 - Agreed by: pending (A, B, C).

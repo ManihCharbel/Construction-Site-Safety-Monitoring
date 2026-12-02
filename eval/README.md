@@ -13,7 +13,7 @@ What the `eval` folder is for: the image benchmark that compares the systems on 
 | Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
 | False alarm | An alert about a violation that is not there. |
 | Baseline | A simpler or different system that ours is compared with, to show whether the extra work pays off. |
-| Systems S, S2, B1 to B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B2: SH17 on the whole frame (only in the video tests, not in the image benchmark). B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
+| Systems S, S2, B1, B3, B4 | The systems compared in the evaluation. S: the cascade with its first settings, frozen before the test. S2: the same cascade with settings chosen after the problems of S were seen. B1: a colour rule with no PPE model. B3: a zero-shot YOLOE-26n on the crops. B4: a zero-shot YOLOE-26s on the whole frame. |
 | PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
 | Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
 | Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
