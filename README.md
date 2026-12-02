@@ -175,6 +175,22 @@ Run the full node on a recorded video, a USB camera or the Pi camera with
 Datasets, weights and footage are not in this repo. They live in the team's shared Drive
 folder ([rules](CONTRIBUTING.md#data-weights-and-footage)).
 
+## Samples of the data
+
+Every data source we used, what the cleaning removed, good pseudo-labels, the 130 hand-labelled tune frames and the test videos. All pictures and their explanations are in [`docs/samples.md`](docs/samples.md).
+
+![One labelled sample of each data source](docs/samples/01_datasets_used.png)
+
+![CS_Detection photos removed by the cleaning, by reason](docs/samples/02_cleaning_cs_detection_removed.png)
+
+![Construction-PPE photos removed by the cleaning, by reason](docs/samples/02_cleaning_construction_ppe_removed.png)
+
+![Training images with correct pseudo-labels](docs/samples/03_pseudo_labelling_good_samples.png)
+
+![Sixteen of the 130 tune frames with their hand-drawn boxes](docs/samples/04_tune_frames_labelled_sample.png)
+
+![Test video frames with the hand-labelled workers](docs/samples/06_test_videos_labelled_sample.png)
+
 ## Reproducing the results
 
 Every evaluation command reads its settings from files in git and appends a line to
