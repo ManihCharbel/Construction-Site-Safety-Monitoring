@@ -10,6 +10,7 @@ types in one pass, at the cost of the smallest YOLO model.
   significant (exact McNemar bound p ≤ 2.4 × 10⁻⁹ and about 10⁻²²).
 - **People: 91 of 103 (88%), and 48 of 52 fully visible (92%)**, the most of every construction
   detector we tested: the public ConstructIQ and Elsayed models find 46 and 50 of the same 103.
+- **The 130 tune frames were labelled by hand by OmarAghbar in Label Studio.**
 - **On the CS_Detection test split (1,584 hand-labelled machines): precision 0.836, recall 0.895.**
   Our earlier fine-tuned YOLO26n reached mAP@0.5 0.916, within about 2 points of the much larger
   YOLO26m teacher (0.938).
@@ -250,7 +251,3 @@ The 130 tune frames by clip:
 
 These are the boxes as drawn; the scores above count 103 people and 140 machines.
 
-## Still open
-
-- Spot check of the 1280 px person labels (S1-2).
-- Detector speed measured on the Pi itself (S1-7) and INT8 against FP32 (S1-9).

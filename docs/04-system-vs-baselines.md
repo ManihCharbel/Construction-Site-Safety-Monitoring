@@ -1,4 +1,4 @@
-# The system against its baselines
+# The system against the baselines
 
 ## Summary
 
@@ -21,6 +21,8 @@ a Holm correction.
 - Against TinyCLIP, S2 catches **5.5 points more** and raises **less than half** the false alarms.
 - Every one of these eight differences is significant (Holm-corrected p ≤ 0.013).
 - S and S2 were both fixed before this benchmark; nothing was tuned on these images.
+
+![Missing items caught against false alarms for each system, with 95% intervals](results/image_benchmark.png)
 
 The baselines are compared on a public, hand-labelled image set so anyone can reproduce the
 comparison.
@@ -129,4 +131,5 @@ python -m eval.image_benchmark time --dataset data/mendeley_ppe2286/x/20261120-P
 saves every system's answer for every worker (about 35 minutes on the laptop); `score` and
 `compare` read that file. `--limit 20` runs a few images as a check; `--no-clip` leaves TinyCLIP out.
 The code is [`eval/image_benchmark.py`](../eval/image_benchmark.py), with the statistics in
-[`eval/stats.py`](../eval/stats.py).
+[`eval/stats.py`](../eval/stats.py). The chart is drawn by
+`python -m eval.plot_image_benchmark --raw data/image_benchmark/raw.pkl`.
