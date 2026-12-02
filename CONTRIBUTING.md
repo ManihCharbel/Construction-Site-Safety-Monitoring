@@ -163,6 +163,9 @@ evidence-samples/           photos and clips from test runs, for the report
 - Name weights with the week and task: `yolo26n_cs_w2_S1-5.pt`. Never overwrite a file; add a new one.
 - Download with the Drive desktop app or `gdown`. In Colab, mount the Drive folder.
 - The only images allowed in git are tiny synthetic test fixtures in `tests/fixtures/`.
+- Models that results depend on are published as files of a GitHub release (never committed),
+  listed in `scripts/fetch_release.py` with their checksums in the release's `SHA256SUMS.txt`.
+  Only files whose licence allows it are released; footage and evidence never are.
 
 ### Footage: consent and privacy
 

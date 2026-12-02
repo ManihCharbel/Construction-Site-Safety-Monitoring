@@ -11,9 +11,11 @@ The bundle contains `source.tar`, `SOURCE_COMMIT`, three image archives under
 Models, calibration, footage and evidence are external to them. The bundle alone
 is not a completed deployment or a measurement of Pi speed or model accuracy.
 
-## Files the team must supply
+## Files to add
 
-Copy these into the extracted `site-safety/` source directory:
+The models come from the [v1.0 release](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/releases/tag/v1.0): run
+`python -m scripts.fetch_release --only node` in the extracted `site-safety/` directory, or copy
+the files there by hand. The clip and the calibration come from the team:
 
 | File | Purpose |
 | --- | --- |

@@ -85,8 +85,8 @@ remains the separate detection and marked-demo tool ([below](#detection-only-and
 
 ### Inputs and required files
 
-Prepare the current exports outside the Pi and copy them, with their checksum JSON
-manifests, into `weights/`. The default detector is the trained YOLOE-26n v2 at 800 px
+Download the exports with `python -m scripts.fetch_release --only node` (or copy them, with
+their checksum JSON manifests, into `weights/`). The default detector is the trained YOLOE-26n v2 at 800 px
 (NCNN `.param` plus `.bin` plus manifest); the selected PPE model is CHD ONNX plus its
 PPE manifest. A Git pull supplies neither weights nor manifests. Do not substitute
 the older Vinayakmane export/manifest: its format and selected model are different.

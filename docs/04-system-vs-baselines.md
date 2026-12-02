@@ -31,7 +31,7 @@ comparison.
 
 The [Dataset of Personal Protective Equipment](https://doi.org/10.17632/zkzghjvpn2.7) (Mendeley
 Data, CC BY 4.0): 1,846 images at 640 × 640 with hand-drawn `Helmet`, `NoHelmet`, `Vest` and
-`NoVest` boxes, 200 author photos from Taiwan and 1,646 GDUT-HWD images (Apache-2.0).
+`NoVest` boxes, 200 author photos from Taiwan and 1,646 GDUT-HWD images (Apache-2.0). Doesn't overlap with the data trained on any model in this project.
 
 ![Images of the PPE dataset used in the image benchmark, with the helmet and vest labels](samples/05_image_benchmark_samples.png)
 
@@ -106,15 +106,15 @@ By image source:
 
 ## Reproducing
 
-The dataset and model files live in private project storage; copy them into the repo folder,
-keeping the paths:
+The models and the saved outputs (`raw.pkl`) are in the [v1.0 release](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/releases/tag/v1.0):
+`python -m scripts.fetch_release --only detector benchmark` puts them in place. With
+`raw.pkl` alone, `score` and `compare` reproduce every table above without running a model. To
+run the systems again, also download the dataset and keep the paths:
 
 | Path | Contents |
 | --- | --- |
 | `data/mendeley_ppe2286/raw/PPE2286y.zip` | The dataset download: `provenance_manifest.csv`, the 200 author photos and the labels of all 1,846 images |
 | `data/mendeley_ppe2286/upstream/gdut/GDUT-HWD.zip` | The GDUT-HWD images, from the Google Drive link in the [GDUT-HWD repository](https://github.com/wujixiu/helmet-detection) |
-| `weights/detector/export/` | `yoloe26n_v2.onnx` (640 px) and `yoloe26n_v2_800.onnx` with their manifests |
-| `data/system_eval/models/` | PPE exports with class maps: `chd`, `yoloe26n_zs`, `yoloe26s_zs` (`.onnx` and `.json`) |
 
 ```bash
 pip install transformers torch pillow   # TinyCLIP only

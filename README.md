@@ -123,13 +123,21 @@ Run the full node on a recorded video, a USB camera or the Pi camera with
 [the run guide](docs/guides/run-node.md). Deploy on a 4 GB Raspberry Pi 5 with
 [the Pi setup guide](docs/guides/pi-setup.md).
 
-Datasets, weights and footage are not in this repo. They live in the team's shared Drive
-folder ([rules](CONTRIBUTING.md#data-weights-and-footage)).
+The trained models are attached to the [v1.0 release](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/releases/tag/v1.0), not committed. Download them and
+put each one where the code expects it, with every checksum verified:
+
+```bash
+python -m scripts.fetch_release                 # everything, about 143 MB
+python -m scripts.fetch_release --only node     # only what the node runs, about 18 MB
+```
+
+Datasets are public and linked from each doc; test footage stays private
+([rules](CONTRIBUTING.md#data-weights-and-footage)).
 
 ## Reproducing the results
 
-Datasets and weights live in private project storage; copy them into the repo folder keeping the
-paths each doc lists.
+Download the models and the saved benchmark outputs with `python -m scripts.fetch_release`;
+the public datasets are linked from each doc.
 
 | Result | Doc | How |
 | --- | --- | --- |
@@ -190,6 +198,11 @@ Detector data:
 The PPE model is the published Construction-Hazard-Detection YOLO26n (AGPL-3.0), recorded as
 O8 in [`docs/decisions.md`](docs/decisions.md). Other licences are listed in
 [`training/README.md`](training/README.md).
+
+## Licence
+
+AGPL-3.0 ([`LICENSE`](LICENSE)), the licence of the Ultralytics models the detector is built on.
+The released models carry the same licence; their credits are in the release notes.
 
 ## Glossary
 
