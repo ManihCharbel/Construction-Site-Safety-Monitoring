@@ -1,5 +1,37 @@
 # Evaluation results
 
+<!-- reader-summary:start -->
+
+## Summary for the reader
+
+The evaluation results: first the candidate PPE models scored on worker crops from Construction-PPE (precision, recall and F1 for 'not wearing' for helmet and vest, with the reading of the results), then the review of geometry on tuning footage (machine activity and the field checks of zones and danger zones). It records what was tuned and on which photos, so the test split was scored only once.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
+| Tri-state rule | For every worker and item the system answers wearing, not wearing or can't tell. Only 'not wearing' can raise an alarm. |
+| Precision, recall, F1 | Precision is the share of a model's alarms that are right. Recall is the share of the real cases that it finds. F1 combines the two into one number. |
+| Construction-PPE | A public dataset of workers photographed up close, about a quarter without a helmet (Ultralytics, AGPL-3.0). |
+| SH17 | A public PPE dataset and the detectors published with it (YOLOv8, v9, v10). It has head and helmet classes but no 'no vest' class. |
+| Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
+| Quality gate | A filter that drops detections that are too small, too hidden or too unsure to judge fairly. |
+| Crop | A cut-out of one worker from the full-resolution frame, with a little padding, handed to the PPE model. |
+| Persistence vote | A violation must appear in several of the last few checks (for example 4 of 5) at the same place before it counts, so one bad frame cannot raise an alert. |
+| Machine activity | Whether a machine is moving, judged by how much the pixels inside its box change over a few seconds (frame differencing). |
+| Restricted zone | An area of the ground, drawn as a polygon on the camera's view, where workers must not be. |
+| Danger zone | A circle of set radius around a machine that is moving. A worker inside it is flagged. A parked machine raises nothing. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+| Held-out | Videos kept aside and never looked at while tuning. They are used only for the final score. |
+| Train, valid, test | A dataset is split into three: the model learns from train, is tuned on valid, and is scored once on test, which it must never have seen. |
+| Licence | The terms of use of a dataset or model. CC BY 4.0 and Apache-2.0 allow reuse with credit; AGPL-3.0 requires sharing changes; CC BY-NC-SA 4.0 forbids commercial use. |
+
+<!-- reader-summary:end -->
+
+---
+
+
 ## PPE candidates on Construction-PPE (S2-1)
 
 Every candidate judged the same workers with the node's own crop and rule (`edge_camera/ppe.py`), at the settings in `configs/default.yaml`: crops padded by 15%, 256 px, PPE boxes counted from confidence 0.5. Scored by `eval/ppe_candidates.py`; the weights and sources are listed in `eval/ppe_candidates.yaml`.

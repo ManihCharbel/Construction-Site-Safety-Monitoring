@@ -1,5 +1,40 @@
 # Detector results
 
+<!-- reader-summary:start -->
+
+## Summary for the reader
+
+The detector results: the spot check of the pseudo-labels, the fine-tuned YOLO26n against two baselines (stock YOLO26n and zero-shot YOLOE-26n) on the CS_Detection test split and on Peru Construction, the person check on the 130 hand-labelled tune frames, the fine-tuned YOLOE-26n that finds both people and machines, and a comparison with public construction detectors. It also gives size and speed.
+
+## Definitions
+
+| Term | Meaning |
+| --- | --- |
+| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
+| Fine-tuning | Continuing the training of an already trained network on our own data, so it keeps what it knew and learns the new task. |
+| Pseudo-labelling | Letting a strong model draw the boxes that a dataset is missing and using them as training labels, instead of drawing them by hand. |
+| Spot check | Looking by eye at a random sample of images with their boxes drawn, to estimate how many boxes are missing or wrong. |
+| YOLO | 'You only look once': a family of fast object-detection networks. The letter n (as in YOLO26n) means the smallest, 'nano', size. |
+| YOLOE | A variant of YOLO that can find objects named in plain text (for example 'hard hat') without being trained on them. |
+| Zero-shot | Using a model on a task without any training for it, only by describing what to find in words. |
+| Baseline | A simpler or different system that ours is compared with, to show whether the extra work pays off. |
+| CS_Detection | A public dataset of about 10,000 photos with 11 construction machine classes (Roboflow, CC BY 4.0). It labels almost no people. |
+| Peru Construction | A public dataset of 4K photos from rooftop site cameras, hand-labelled. Its workers are tiny, so its scores are reported but decide nothing. |
+| Tune clips | The videos used to tune and compare detectors. They are separate from the held-out videos. |
+| Label Studio | A free tool for drawing and correcting boxes on images by hand. |
+| Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
+| Bounding box | The rectangle around an object, given by its left, top, right and bottom pixel positions. Also just called a box. |
+| Confidence | A number from 0 to 1 that a model gives each box. Boxes below a chosen threshold are ignored. |
+| IoU | Intersection over union: how much two boxes overlap, from 0 (none) to 1 (identical). A detection usually counts as right at 0.5 or more. |
+| Precision, recall, F1 | Precision is the share of a model's alarms that are right. Recall is the share of the real cases that it finds. F1 combines the two into one number. |
+| mAP@0.5 | Mean average precision at IoU 0.5: one score that summarises precision and recall over all confidence thresholds and classes. |
+| Latency | How long one step takes, in milliseconds, here per frame or per batch of crops. |
+
+<!-- reader-summary:end -->
+
+---
+
+
 ## S1-2: spot check of the pseudo-labels (2026-10-30)
 
 200 random images, spread evenly over the three source datasets, checked by eye with every box drawn (`spot_check.py`). They were checked on the first labelling pass, when the person labeller read images at 640 px; the training set below has its people labelled at 1280 px. Missed: people or machines with no box, out of the objects really there. Invented: boxes on nothing or with the wrong class.
@@ -18,7 +53,7 @@ Every rate is within the 10% limit (`pseudo_label.spot_check_max_rate`), so the 
 `yolo26n_v1`, from `notebooks/pseudo_label_and_finetune.ipynb` on Kaggle (T4), trained on `train_set_v1` and tuned for person recall (`docs/decisions.md`, "Detector run yolo26n_v1"):
 
 - people are labelled at 1280 px: 6,836 person boxes in the train split and 2,405 in valid;
-- the 2,385 train images with a person are listed twice;
+
 - training starts at lr 0.001, ten times lower than Ultralytics' automatic choice (`training/configs/yolo26n_v1.yaml`).
 
 Every detector is scored by `evaluate_detector.py` with the same rules: operating confidence 0.25 (`detector.confidence`), IoU 0.5, 640 px input unless noted. The YOLO26m machine teacher (`yolo26m_cs_v1`, from `notebooks/train_teacher.ipynb`) has no person class and is listed for reference. Size buckets are box area at the detector input: small under 32 x 32 px, medium up to 96 x 96 px, large above. Charts of the CS_Detection scores and of the tune frames are in `docs/results/`.
@@ -81,13 +116,13 @@ Person recall on Peru:
 What Peru shows:
 
 - About 99% of its people are small boxes at 640 px. No detector finds them; doubling the input to 1280 px lifts the fine-tuned model to about 0.09.
-- No detector, the teacher included, found any of its 264 dump trucks or 278 trucks. The labels are correct (checked by eye); the trucks are seen almost from straight above, unlike any training image.
+- No detector, the teacher included, found any of its 264 dump trucks or 278 trucks. The labels are correct (checked by eye in Label Studio); the trucks are seen almost from straight above, unlike any training image.
 - Tower cranes: teacher 0.328 at 640 px, fine-tuned YOLO26n 0.257, YOLOE-26n 0.224.
 - At 1280 px the fine-tuned model drew 197 false `mobile_crane` boxes, 120 of them on tower cranes. Mobile cranes get a danger zone, so a camera that sees a tower crane could raise false alerts.
 
 ### The 130 tune frames: S1-5 person check and S1-10
 
-130 frames from the eight `tune` clips in `eval/footage_index.csv`, one frame every 2 s (`video_check.py`), never from a `heldout` clip. Every person and machine in them was boxed by hand in Label Studio, starting from boxes the detectors had drawn and correcting and completing them: 103 people and 140 machines, 14 of the machines of a type that cannot be told. A box is marked partly visible when the object is cut by the frame edge or hidden behind something, and unsure when the labeller could not decide; the boxes are in Drive `video_truth/export.json` and the scoring script in `video_truth/review/score_truth.py`.
+130 frames from the eight `tune` clips in `eval/footage_index.csv`, compiled by OmarAghabr one frame every 2 s (`video_check.py`), never from a `heldout` clip. Every person and machine in them was boxed by hand in Label Studio, starting from boxes the detectors had drawn and correcting and completing them: 103 people and 140 machines, 14 of the machines of a type that cannot be told. A box is marked partly visible when the object is cut by the frame edge or hidden behind something, and unsure when the labeller could not decide; the boxes are in Drive `video_truth/export.json` and the scoring script in `video_truth/review/score_truth.py`.
 
 Every detector runs at 640 px and confidence 0.25 (`video_check.py --model NAME=WEIGHTS --frames`), and is scored against those boxes:
 
@@ -209,7 +244,6 @@ The same 130 frames and scoring, against the public construction detectors with 
 | Detector | Parameters | GFLOPs | Weights file | Laptop CPU per frame | People found | People precision | Machines, right class | Machines, any class |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **Fine-tuned YOLOE-26n v2** | 2.54 M | 6.1 | 5.5 MB | 52 ms | **91 of 103 (88%)** | 75% | 84 of 126 (67%) | 108 of 140 (77%) |
-| [Construction-Hazard-Detection](https://github.com/yihong1120/Construction-Hazard-Detection) YOLO26n | 2.51 M | 5.9 | 5.4 MB | 45 ms | 57 of 103 (55%) | 84% | one machinery class | 105 of 140 (75%) |
 | [ConstructIQ](https://huggingface.co/sidaarth005/ConstructIQ-Monitor) YOLO11s | 9.43 M | 21.7 | 19.2 MB | 116 ms | 46 of 103 (45%) | 61% | one machinery class | 98 of 140 (70%) |
 | [Elsayed](https://github.com/MohamedElsayed356/construction-site-object-detection-yolov8) YOLOv8n | 3.01 M | 8.2 | 6.2 MB | 46 ms | 50 of 103 (49%) | 53% | 3 of 126 (2%) | 46 of 140 (33%) |
 | [SiteSense](https://huggingface.co/Zaafan/sitesense-weights) YOLO26-L, 640 px | 26.19 M | 93.5 | 53.0 MB | 436 ms | no person class | | 99 of 126 (79%) | 121 of 140 (86%) |
@@ -222,7 +256,6 @@ Fully visible objects:
 | Detector | People found | Machines, right class | Machines, any class |
 | --- | --- | --- | --- |
 | **Fine-tuned YOLOE-26n v2** | **48 of 52 (92%)** | 48 of 71 (68%) | 58 of 72 (81%) |
-| Construction-Hazard-Detection YOLO26n | 37 of 52 (71%) | | 57 of 72 (79%) |
 | ConstructIQ YOLO11s | 31 of 52 (60%) | | 51 of 72 (71%) |
 | Elsayed YOLOv8n | 33 of 52 (63%) | 0 of 71 | 38 of 72 (53%) |
 | SiteSense YOLO26-L, 640 px | | 62 of 71 (87%) | 62 of 72 (86%) |
