@@ -114,8 +114,6 @@ Fine-tuned YOLO26n per class at 640 px (boxes in brackets):
 
 ![Precision, recall and mAP@0.5 on the CS_Detection test split](results/overview.png)
 
-![CS_Detection test split, machines with their hand labels](samples/10_cs_detection_test_split.png)
-
 ### The 130 tune frames: people and machines
 
 130 frames, one every 2 s, from the eight `tune` clips in [`eval/footage_index.csv`](../eval/footage_index.csv),
@@ -155,13 +153,7 @@ Against the public construction detectors (classes mapped to ours where they mat
 
 Fully visible: ours finds 48 of 52 people, ConstructIQ 31 and Elsayed 33.
 
-![Precision of each detector on the 130 tune frames](results/tune_frames_precision.png)
-
-![Our detector against the public construction detectors](results/tune_frames_public_recall.png)
-
 ![Sixteen of the 130 tune frames with their hand-drawn boxes](samples/04_tune_frames_labelled_sample.png)
-
-![All 130 tune frames](samples/04_tune_frames_all_130.png)
 
 **Significance.** Exact McNemar bounds, which hold whatever the pairing of the objects: for machines
 by their right type, 84 against 23 gives p ≤ 2.4 × 10⁻⁹ against zero-shot and about 10⁻²² against

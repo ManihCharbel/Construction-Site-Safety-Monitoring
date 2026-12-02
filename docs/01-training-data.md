@@ -53,6 +53,8 @@ site camera sees them.
 
 ## 3. Cleaning CS_Detection and Construction-PPE
 
+![Files, distinct photos and kept photos of the two cleaned datasets](results/training_data/cleaning.png)
+
 ### 3.1 Most of CS_Detection is copies of the same photo
 
 The uploader put 3 versions of each photo on Roboflow (normal, darker or brighter, noisy or
@@ -95,8 +97,6 @@ CS_Detection, 1,907 photos removed:
 
 Kept: train 7,204, valid 2,073, test 1,050.
 
-![Why 1,907 CS_Detection photos were removed](data-cleaning/img/cs_detection_eda/11_removed_reasons.png)
-
 ![CS_Detection photos removed by the cleaning, six random per reason, kept photos in the last row](samples/02_cleaning_cs_detection_removed.png)
 
 Construction-PPE, 390 photos removed (black bars were cut off 222 kept photos, with their boxes
@@ -113,8 +113,6 @@ moved to match):
 | **Total** | **318** | **40** | **32** | **390** |
 
 Kept: train 830, valid 96, test 100.
-
-![Construction-PPE photos removed by the cleaning, by reason, kept photos in the last row](samples/02_cleaning_construction_ppe_removed.png)
 
 ### 3.4 How the thresholds were chosen and checked
 
@@ -168,7 +166,7 @@ mAP@0.5 0.938 on its test split, then added the machines present but unboxed
 | Construction_workers | 1,165 | 808 |
 | Construction-PPE | 100 | 98 |
 
-![Training images with correct pseudo-labels, four from each source](samples/03_pseudo_labelling_good_samples.png)
+![People and machines added automatically, per dataset](results/training_data/labels_added.png)
 
 ## 5. The merged training set (S1-4)
 
@@ -206,7 +204,7 @@ mAP@0.5 0.938 on its test split, then added the machines present but unboxed
 | tower_crane | 363 | 133 |
 | **All machines** | **12,331** | **3,793** |
 
-![The merged training set train_set_v1, four images from each source with their boxes](samples/07_training_set_v1_samples.png)
+![Train boxes per class in train_set_v1](results/training_data/boxes_per_class.png)
 
 ## 6. Spot check of the labels (S1-2)
 
@@ -221,6 +219,8 @@ drawn (`training/spot_check.py`), on the first labelling pass (people labelled a
 | **All** | **200** | **510** | **2.3%** | **2.2%** |
 
 Both rates are within the 10% limit (`pseudo_label.spot_check_max_rate`), so the thresholds stayed.
+
+![Objects with no box and wrong boxes per source, against the 10% limit](results/training_data/spot_check.png)
 
 ## 7. Known gaps
 
@@ -238,8 +238,5 @@ Both rates are within the 10% limit (`pseudo_label.spot_check_max_rate`), so the
   untilted copy; 64 were checked and all were upright.
 - Machines in CS_Detection are large and close; site cameras may see them smaller and farther away.
 
-![Construction_workers photos that came with no worker labelled](samples/12_construction_workers_unlabelled.png)
-
-![CS_Detection hand audit: machines with no box](samples/13_cs_detection_audit_missing_boxes.png)
-
-How to run each step: [`training/README.md`](../training/README.md).
+How to run each step: [`training/README.md`](../training/README.md). The charts on this page are
+drawn by `training/plot_training_data.py`.

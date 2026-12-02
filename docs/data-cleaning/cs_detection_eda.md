@@ -23,8 +23,6 @@ A label check and a set of charts for the CS_Detection dataset, made before trai
 
 ---
 
-
-
 Made during the CS_Detection cleaning, before training. The charts are in `img/cs_detection_eda/`. The numbers behind them (`tables.json`), the label-check files (`label_check/`) and the photo grids named below are in the shared Drive folder under `datasets/clean/cs_detection_compare/`, because photos are not kept in git. What was kept and removed is in `README.md` in this folder.
 
 "Unclean" is the Roboflow export as downloaded (`unclean/`, 75,112 files). Where a chart compares photos, unclean counts one copy per photo so both sides use the same unit; the chart says which.
@@ -70,10 +68,6 @@ This matches the co-occurrence chart (2.10): the `truck` class never appears in 
 
 **What this means for training:** about 1 image in 16 teaches the model that a visible truck (sometimes a loader) is background. For the danger-zone machines (excavator, loaders, dozer, grader, compactor, cranes), missing boxes were rare in the sample (2 of 192 images).
 
-<!-- sample:13_cs_detection_audit_missing_boxes:start -->
-![CS_Detection hand audit: machines with no box](../samples/13_cs_detection_audit_missing_boxes.png)
-<!-- sample:13_cs_detection_audit_missing_boxes:end -->
-
 ### 1.4 Fixes applied
 
 5 spurious sliver boxes were deleted: each 2 to 9 px thick, lying on empty ground or snow, with the real machine boxed correctly elsewhere in the same image. They are listed with the deleted line in `label_check/removed_boxes.csv`. The 2 other thin boxes found were real distant vehicles and were kept.
@@ -104,10 +98,6 @@ Train in the unclean export is 8.4 files per photo. Valid and test were never au
 ![copies per photo](img/cs_detection_eda/02_copies_per_photo.png)
 
 7,588 photos have 9 copies (3 uploaded versions times 3 export copies). In clean, every photo has exactly 1.
-
-<!-- sample:11_cs_detection_nine_copies:start -->
-![The nine copies of one photo in the raw CS_Detection export](../samples/11_cs_detection_nine_copies.png)
-<!-- sample:11_cs_detection_nine_copies:end -->
 
 ### 2.3 Damaged images
 
@@ -208,10 +198,6 @@ Excavator with dump_truck (1,332 photos) and dump_truck with wheel_loader (606) 
 | licence risk (stock photo by name) | 13 |
 | no contrast | 6 |
 | salt-and-pepper noise | 2 |
-
-<!-- sample:02_cleaning_cs_detection_removed:start -->
-![CS_Detection photos removed by the cleaning, six random per reason, kept photos in the last row](../samples/02_cleaning_cs_detection_removed.png)
-<!-- sample:02_cleaning_cs_detection_removed:end -->
 
 ### 2.13 Leakage between splits
 

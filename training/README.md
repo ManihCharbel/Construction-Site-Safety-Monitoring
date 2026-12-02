@@ -37,8 +37,6 @@ How the detector is trained and checked: the training runs on Colab or Kaggle an
 
 ---
 
-
-
 Runs in Google Colab or Kaggle, never on the Pi. Data is read from the shared Drive folder. Outputs (weights, logs) go back to Drive `weights/detector/`; results go in [detector](../docs/02-detector.md).
 
 ## Data sources and licences
@@ -55,10 +53,6 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
 <!-- sample:01_datasets_used:start -->
 ![One labelled sample of each data source](../docs/samples/01_datasets_used.png)
 <!-- sample:01_datasets_used:end -->
-
-<!-- sample:07_training_set_v1_samples:start -->
-![The merged training set train_set_v1, four images from each source with their boxes](../docs/samples/07_training_set_v1_samples.png)
-<!-- sample:07_training_set_v1_samples:end -->
 
 ## Scripts (added by their tasks)
 
