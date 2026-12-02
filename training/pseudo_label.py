@@ -17,7 +17,7 @@ labelled, a candidate overlapping one by `pseudo_label.existing_person_iou` or m
 added again, and the added boxes use that class id.
 
 Original label files are never changed. The output is a copy of the label tree with the
-person lines appended, plus a review list and stats for training/RESULTS.md.
+person lines appended, plus a review list and stats for docs/01-training-data.md.
 
 Runs in Colab or Kaggle (needs `ultralytics`, a GPU helps):
 

@@ -24,4 +24,4 @@ The checklist that appears in every pull request: which plan task the change bel
 - [ ] Tests added or updated; CI green
 - [ ] Thresholds and sizes in `configs/`, not in code
 - [ ] No data, weights, footage or evidence in the diff
-- [ ] Results or decisions recorded (`docs/benchmarks.md`, `training/RESULTS.md`, `eval/RESULTS.md`, `docs/decisions.md`) if any
+- [ ] Results or decisions recorded (`docs/01-*.md` to `docs/07-*.md`, `docs/decisions.md`) if any

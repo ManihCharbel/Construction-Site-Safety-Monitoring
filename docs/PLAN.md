@@ -55,6 +55,12 @@ The project plan: the architecture turned into numbered tasks across six stages 
 
 
 
+The deliverable paths in the tables below are the ones planned at the start. The results now live
+in: [training data](01-training-data.md), [detector](02-detector.md),
+[helmet and vest check](03-ppe-check.md), [system against baselines](04-system-vs-baselines.md),
+[zones and machines](05-zones-and-machines.md), [offline edge deployment](06-offline-edge-deployment.md)
+and [responsible ML](07-responsible-ml.md).
+
 Source of truth: `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx` (Section 5 for stages, Section 6 for decisions). This file turns the six stages into tasks. It does not redesign anything.
 
 Weeks are numbered, not dated. The dated schedule is kept by the team lead outside the repo.

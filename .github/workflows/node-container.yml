@@ -13,7 +13,7 @@ on:
       - "compose.pi.yaml"
       - "docker-compose.yml"
       - ".env.pi.example"
-      - "docs/pi-handoff.md"
+      - "docs/guides/pi-handoff.md"
       - "pyproject.toml"
       - ".dockerignore"
       - ".github/workflows/node-container.yml"
@@ -105,7 +105,7 @@ jobs:
           docker save --platform linux/arm64 -o pi-bundle/images/ntfy-arm64.tar binwiederhier/ntfy:v2.37.2
           git archive --format=tar --prefix=site-safety/ HEAD > pi-bundle/source.tar
           git rev-parse HEAD > pi-bundle/SOURCE_COMMIT
-          cp docs/pi-handoff.md pi-bundle/README.md
+          cp docs/guides/pi-handoff.md pi-bundle/README.md
           (cd pi-bundle && sha256sum source.tar images/*.tar > SHA256SUMS)
       - name: Upload verified ARM64 images and source
         if: matrix.platform == 'linux/arm64'

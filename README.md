@@ -3,11 +3,181 @@
 [![ci](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/actions/workflows/ci.yml)
 [![node-container](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/actions/workflows/node-container.yml/badge.svg)](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/actions/workflows/node-container.yml)
 
-<!-- reader-summary:start -->
+Offline safety monitoring for construction sites on small CPU-only camera computers (Raspberry Pi 5).
+Course project for EECE 490/690 (Path A).
+
+Each camera node runs the whole analysis on its own CPU: it finds people and machines, checks
+helmets and vests, checks restricted zones and danger zones around moving machines, and turns a
+confirmed violation into an alert with three highlighted photos and a short clip, pushed over the
+site's own Wi-Fi to the safety officer's phone.
 
 
+## Results
 
-## Definitions
+- **Helmets and vests.** On 1,846 public hand-labelled images, the node's configuration (S2)
+  catches **80%** of missing helmets and vests with false alarms on **4.8%** of worn items. It catches 25 points more than a colour rule and 21 to 27 points more than
+  two zero-shot detectors, at about a quarter of their false alarm rate, and beats TinyCLIP on both
+  (paired tests, Holm-corrected, p ≤ 0.013). ([details](docs/04-system-vs-baselines.md))
+- **Detector.** One fine-tuned YOLOE-26n for people and 11 machine types, the size of the smallest
+  YOLO. It finds **84 of 126 machines by their right type**, against 23 for the zero-shot model and
+  2 for stock YOLO26n (p ≤ 2.4 × 10⁻⁹), and **91 of 103 people**, more than every public
+  construction detector we tested, in 52 ms per frame on a laptop. ([details](docs/02-detector.md))
+- **Training data.** The main machine dataset held 75,112 files for only 12,234 distinct photos, with the same shots in training and test. We cleaned it, added 3,352 people and
+  1,791 machines automatically, and checked the labels by hand (2.3% missed, 2.2% wrong). Every
+  kept and removed photo is listed. ([details](docs/01-training-data.md))
+- **PPE model.** The chosen CHD model flags 109 of 168 missing helmets at
+  **99% precision** and 104 of 126 missing vests at 85% precision on worker crops; workers it cannot
+  judge are left as "can't tell" instead of guessed. ([details](docs/03-ppe-check.md))
+- **Zones.** The ground mapping from one camera keeps distance errors under **0.15 m on
+  10 m** in 300 simulated trials; a real restricted-zone crossing was caught on entry and cleared on
+  exit, and replay matched the live node on all 259 frames. ([details](docs/05-zones-and-machines.md))
+- **Offline delivery.** After a two-minute outage, all queued events arrived
+  within 7.06 s with every file byte-identical; the full node peaks at **701 MiB** under a 3 GiB
+  limit. ([details](docs/06-offline-edge-deployment.md))
+- **Responsible ML.** No identity, a human confirms every alert, accuracy reported by data
+  source and worker size, failure cases counted. ([details](docs/07-responsible-ml.md))
+
+| System, on 1,846 public images | Missing items caught | False alarms on worn items |
+| --- | --- | --- |
+| **S2**, the node's configuration | **1,193 (80%)** | **121 (4.8%)** |
+| **S**, the same cascade with its first settings | **1,113 (75%)** | **100 (3.9%)** |
+| TinyCLIP zero-shot on head and torso crops | 1,111 (74%) | 322 (13%) |
+| B3 zero-shot YOLOE-26n on the worker crops | 883 (59%) | 514 (20%) |
+| B1 colour rule, no learned PPE model | 814 (55%) | 171 (6.7%) |
+| B4 zero-shot YOLOE-26s on the whole frame | 1,011 (53%) | 607 (18%) |
+
+S and S2 were both fixed before this benchmark; nothing was tuned on these images. The set is
+public so anyone can reproduce the comparison.
+
+## How it works
+
+```mermaid
+flowchart LR
+    cam[Camera frame] --> det[YOLOE-26n detector<br/>people and machines]
+    det --> gate[Quality gate]
+    gate --> ppe[PPE model on<br/>person crops]
+    ppe --> rule[Helmet and vest<br/>wearing / not / can't tell]
+    det --> geo[Geometry<br/>restricted and danger zones]
+    rule --> vote[Persistence vote<br/>by place, no IDs]
+    geo --> vote
+    vote --> ev[Event: 3 photos + clip]
+    ev --> hub[Hub on local Wi-Fi] --> phone[Officer's phone]
+```
+
+| Stage | What it does |
+| --- | --- |
+| Detector | One fine-tuned YOLOE-26n finds people and construction machines in every frame. |
+| Quality gate | Drops boxes too small, too hidden or too unsure to judge. |
+| PPE | The Construction-Hazard-Detection model runs on full-resolution person crops. A rule decides helmet and vest: wearing, not wearing or can't tell. |
+| Geometry | A per-camera homography maps people to the ground and checks restricted zones and danger zones around active machines. |
+| Vote and rules | A violation must persist at the same place before it becomes an event. |
+| Delivery | Evidence goes to the hub (FastAPI and SQLite) and to the phone through ntfy. |
+
+The architecture is fixed in [`docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`](docs/architecture/Safety_Monitoring_Architecture_v2.3.docx).
+Every threshold lives in [`configs/default.yaml`](configs/default.yaml).
+
+## The system, part by part
+
+| # | Part | Main result |
+| --- | --- | --- |
+| 1 | [Training data](docs/01-training-data.md) | 12,234 distinct photos found in 75,112 files; leak between training and test removed; 3,352 people and 1,791 machines labelled automatically |
+| 2 | [Detector](docs/02-detector.md) | 84 of 126 machines by type and 91 of 103 people, one model, 2.54 M parameters |
+| 3 | [Helmet and vest check](docs/03-ppe-check.md) | CHD on crops: 99% precision on missing helmets; six public PPE models screened |
+| 4 | [System against baselines](docs/04-system-vs-baselines.md) | 80% caught, 4.8% false alarms; significantly better than every baseline |
+| 5 | [Zones and machines](docs/05-zones-and-machines.md) | Under 0.15 m error on 10 m; real zone crossing caught; operators in cabs skipped |
+| 6 | [Offline edge deployment](docs/06-offline-edge-deployment.md) | No internet; nothing lost in an outage; 701 MiB under a 3 GiB limit |
+| 7 | [Responsible ML](docs/07-responsible-ml.md) | No identity, human decides, accuracy by group, failure cases, licences |
+
+![One labelled sample of each data source](docs/samples/01_datasets_used.png)
+
+## Quick start
+
+Requires Python 3.11 or newer. Media tests and evidence clips also need system FFmpeg with
+the `libx264` encoder ([setup](docs/guides/run-node.md#install-and-test)). Detection-only mode does not.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev,onnx]"
+
+pytest                             # unit tests
+ruff check . && ruff format --check .
+uvicorn site_server.app:app --reload   # hub on http://127.0.0.1:8000/health
+```
+
+Run the full node on a recorded video, a USB camera or the Pi camera with
+[the run guide](docs/guides/run-node.md). Deploy on a 4 GB Raspberry Pi 5 with
+[the Pi setup guide](docs/guides/pi-setup.md).
+
+Datasets, weights and footage are not in this repo. They live in the team's shared Drive
+folder ([rules](CONTRIBUTING.md#data-weights-and-footage)).
+
+## Reproducing the results
+
+Datasets and weights live in private project storage; copy them into the repo folder keeping the
+paths each doc lists.
+
+| Result | Doc | How |
+| --- | --- | --- |
+| Training set and its cleaning | ([details](docs/01-training-data.md)) | Notebooks 1 and 2 and the cleaning scripts in [`training/README.md`](training/README.md) |
+| Detector scores and charts | ([details](docs/02-detector.md)) | Notebooks 3 and 4, `training/evaluate_detector.py`, `training/video_check.py` |
+| PPE candidates | ([details](docs/03-ppe-check.md)) | `eval/ppe_candidates.py`, `eval/benchmark_ppe.py` |
+| System against baselines | ([details](docs/04-system-vs-baselines.md#reproducing)) | `python -m eval.image_benchmark run`, then `score` and `compare` |
+| Geometry | ([details](docs/05-zones-and-machines.md)) | `scripts/calibrate.py`, `scripts/draw_zones.py`, `scripts/replay_geometry.py` |
+| Export parity and delivery | ([details](docs/06-offline-edge-deployment.md)) | `training/parity_check.py`, [the run guide](docs/guides/run-node.md) |
+
+## Repository layout
+
+```
+edge_camera/  per-camera pipeline, runs on each Pi
+site_server/  API, event store, officer web app, dashboard, ntfy; runs on the hub Pi
+training/     pseudo-labelling, fine-tuning, export (Colab or Kaggle)
+eval/         image benchmark, statistics, PPE candidate checks, detector metrics, footage index
+configs/      thresholds and per-camera calibration
+scripts/      calibration and zone tools
+tests/        pytest
+docs/         the system part by part, plan, decisions, guides
+```
+
+## Documentation
+
+```
+README.md                            start here
+docs/
+  01-training-data.md                datasets, cleaning, automatic labels, spot check
+  02-detector.md                     detector choice, scores, speed, export
+  03-ppe-check.md                    gate, crops, PPE model, tri-state rule
+  04-system-vs-baselines.md          the system against its baselines, paired tests
+  05-zones-and-machines.md           calibration, zones, machine activity, danger zones
+  06-offline-edge-deployment.md      offline delivery, Docker, memory, Pi measurements
+  07-responsible-ml.md               privacy, human oversight, accuracy by group, failures
+  decisions.md                       every decision with its reason, and the project timeline
+  PLAN.md                            tasks, owners (A, B, C), checks and milestones
+  event-message.md                   the alert message shared by node, hub and evaluation
+  guides/run-node.md                 install, test, export, run the node and hub, Docker, phone check
+  guides/pi-setup.md                 preparing a Raspberry Pi 5
+  guides/pi-handoff.md               installing the offline bundle on a Pi
+  data-cleaning/                     photo-by-photo cleaning lists and the CS_Detection label check
+  results/, samples/                 charts and sample pictures used by the docs
+  architecture/                      the architecture document (D1 to D24)
+training/README.md                   every dataset, licence, script and notebook
+AGENTS.md, CONTRIBUTING.md           rules for the team and for AI coding assistants
+```
+
+## Data attribution
+
+Detector data:
+
+- **CS_Detection** (Roboflow Universe, CC BY 4.0): construction machines, for training. Its test split tests machine detection.
+- **Construction_workers** (Roboflow Universe, CC BY 4.0): workers on construction sites, for training.
+- **Construction-PPE** (Ultralytics, AGPL-3.0): workers with and without PPE, for training. Its helmet and vest labels test the PPE model choice.
+- **Peru Construction** (Universidad de Lima, CC BY 4.0): 1,046 images from rooftop site cameras, scores reported only. Most of its workers are too small at our input size to judge, which is outside our use case.
+
+The PPE model is the published Construction-Hazard-Detection YOLO26n (AGPL-3.0), recorded as
+O8 in [`docs/decisions.md`](docs/decisions.md). Other licences are listed in
+[`training/README.md`](training/README.md).
+
+## Glossary
 
 | Term | Meaning |
 | --- | --- |
@@ -37,260 +207,4 @@
 | Ground truth | The correct answers, written by a person who looked at the images or videos by hand (hand-labelled). Models are scored against them. |
 | NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
 | Architecture document | The design document `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`. It fixes the design decisions D1 to D24. |
-| D and O numbers | D1 to D24 are design decisions fixed in the architecture document; O1 to O8 are its open questions. New ones are logged in docs/decisions.md. |
-
-<!-- reader-summary:end -->
-
----
-<!-- reader-map:start -->
-
-## Documentation
-
-
-### Every document in one tree
-
-```
-README.md                           start here: what the system is, how to run it, how results are reproduced
-|
-+-- AGENTS.md                       rules for the people and AI assistants who edit the repository
-+-- CONTRIBUTING.md                 how the team works: branches, reviews, data and footage rules
-+-- .github/
-|   +-- pull_request_template.md    checklist filled in on every proposed change
-|
-+-- docs/
-|   +-- PLAN.md                     the tasks, owners, checks and weekly milestones
-|   +-- decisions.md                decisions taken after the architecture document, with reasons
-|   +-- history.md                  the decisions told in time order
-|   +-- next-tasks.md               work that could go ahead while the PPE module was built
-|   |
-|   +-- training-data.md            how the detector's training set was built and why
-|   +-- data-cleaning/
-|   |   +-- README.md               which photos of two datasets were kept or removed, and why
-|   |   +-- cs_detection_eda.md     label check and charts for the CS_Detection dataset
-|   |
-|   +-- event-message.md            the exact format of an alert message
-|   +-- geometry.md                 camera calibration and zone drawing
-|   +-- geometry-prerequisites.md   what had to be in place before the geometry review
-|   +-- foundation.md               the first end-to-end path: video to photos, hub, Docker, export
-|   +-- full-node.md                running the complete camera pipeline
-|   +-- pi-setup.md                 preparing a Raspberry Pi 5
-|   +-- pi-handoff.md               running the offline bundle on a Pi
-|   +-- benchmarks.md               timing tables (laptop and Pi)
-|   +-- REPORT.md                   verification report with the evidence and its gaps
-|   +-- privacy.md                  rules for footage and evidence
-|   +-- results/
-|       +-- README.md               the detector charts
-|
-+-- training/
-|   +-- README.md                   datasets, licences and every training script
-|   +-- RESULTS.md                  detector scores
-|
-+-- eval/
-|   +-- README.md                   the evaluation harness, metrics and scoring commands
-|   +-- RESULTS.md                  PPE model scores and geometry review
-|
-+-- (outside git) data/system_eval/reports/image_benchmark_results.md
-                                    benchmark of the systems on still PPE images
-```
-
-### I want to know...
-
-| Question | Open |
-| --- | --- |
-| What does the system do, in one page? | this README |
-| Who does what, and what is still open? | [`docs/PLAN.md`](docs/PLAN.md) |
-| Why was a model or dataset chosen? | [`docs/decisions.md`](docs/decisions.md), [`docs/history.md`](docs/history.md) |
-| Where did the training images come from and how were they compiled and cleaned? | [`docs/training-data.md`](docs/training-data.md), [`docs/data-cleaning/README.md`](docs/data-cleaning/README.md) |
-| How good is the detector? | [`training/RESULTS.md`](training/RESULTS.md), [`docs/results/README.md`](docs/results/README.md) |
-| How good is the helmet and vest check? | [`eval/RESULTS.md`](eval/RESULTS.md) |
-| How are false alarms and recall measured? | [`eval/README.md`](eval/README.md) |
-| What is in an alert? | [`docs/event-message.md`](docs/event-message.md) |
-| How are zones and distances computed? | [`docs/geometry.md`](docs/geometry.md) |
-| How do I run it on a video or a Pi? | [`docs/full-node.md`](docs/full-node.md), [`docs/pi-setup.md`](docs/pi-setup.md) |
-| How is privacy protected? | [`docs/privacy.md`](docs/privacy.md) |
-| What evidence is still missing? | [`docs/REPORT.md`](docs/REPORT.md) |
-
-<!-- reader-map:end -->
-
----
-
-
-Offline safety monitoring for construction sites, running on Raspberry Pi 5 camera nodes.
-Course project for EECE 490/690 (Path A).
-
-Each node watches one camera and runs the whole pipeline on its own CPU. A confirmed
-violation becomes an event with three highlighted photos and a short clip, pushed over local
-Wi-Fi to a web app on the safety officer's phone.
-
-**No internet. No server room. No tracking. No face recognition.**
-
-## Results at a glance
-
-Against the baselines on 1,846 hand-labelled still images of a public PPE dataset
-([full results](eval/RESULTS.md)). The set is public so anyone can reproduce the comparison. S and
-S2 were both fixed before this benchmark; nothing was tuned on these images. S2 catches
-significantly more and raises significantly fewer false alarms than every baseline (paired tests,
-Holm-corrected, p ≤ 0.013).
-
-| System | Missing items caught | False alarms on worn items |
-| --- | --- | --- |
-| **S2**, the node's configuration | **1,193 (80%)** | **121 (4.8%)** |
-| **S**, the same cascade with its first settings | **1,113 (75%)** | **100 (3.9%)** |
-| B1 colour rule, no learned PPE model | 814 (55%) | 171 (6.7%) |
-| B3 zero-shot YOLOE-26n on the worker crops | 883 (59%) | 514 (20%) |
-| B4 zero-shot YOLOE-26s on the whole frame | 1,011 (53%) | 607 (18%) |
-| TinyCLIP zero-shot on head and torso crops | 1,111 (74%) | 322 (13%) |
-
----
-
-## How it works
-
-```mermaid
-flowchart LR
-    cam[Camera frame] --> det[YOLOE-26n detector<br/>people and machines]
-    det --> gate[Quality gate]
-    gate --> ppe[PPE model on<br/>person crops]
-    ppe --> rule[Helmet and vest<br/>wearing / not / can't tell]
-    det --> geo[Geometry<br/>restricted and danger zones]
-    rule --> vote[Persistence vote<br/>by place, no IDs]
-    geo --> vote
-    vote --> ev[Event: 3 photos + clip]
-    ev --> hub[Hub on local Wi-Fi] --> phone[Officer's phone]
-```
-
-| Stage | What it does |
-| --- | --- |
-| Detector | One fine-tuned YOLOE-26n finds people and construction machines in every frame. |
-| Quality gate | Drops boxes too small, too hidden or too unsure to judge. |
-| PPE | The Construction-Hazard-Detection model runs on full-resolution person crops. A rule decides helmet and vest. |
-| Geometry | A per-camera homography maps people to the ground and checks restricted zones and danger zones around active machines. |
-| Vote and rules | A violation must persist at the same place before it becomes an event. |
-| Delivery | Evidence goes to the hub (FastAPI and SQLite) and to the phone through ntfy. |
-
-The architecture is fixed in `docs/architecture/Safety_Monitoring_Architecture_v2.3.docx`.
-Every threshold lives in [`configs/default.yaml`](configs/default.yaml).
-
-## Quick start
-
-Requires Python 3.11 or newer. Media tests and evidence clips also need system FFmpeg with
-the `libx264` encoder ([setup](docs/foundation.md)). Detection-only mode does not.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e ".[dev,onnx]"
-
-pytest                             # unit tests
-ruff check . && ruff format --check .
-uvicorn site_server.app:app --reload   # hub on http://127.0.0.1:8000/health
-```
-
-Run the full node on a recorded video, a USB camera or the Pi camera with
-[the full-node guide](docs/full-node.md). Deploy on a 4 GB Raspberry Pi 5 with
-[the Pi setup guide](docs/pi-setup.md).
-
-Datasets, weights and footage are not in this repo. They live in the team's shared Drive
-folder ([rules](CONTRIBUTING.md#data-weights-and-footage)).
-
-## Samples of the data
-
-Every data source we used, what the cleaning removed, good pseudo-labels, the 130 hand-labelled tune frames and the test videos. All pictures and their explanations are in [`docs/samples.md`](docs/samples.md).
-
-![One labelled sample of each data source](docs/samples/01_datasets_used.png)
-
-![CS_Detection photos removed by the cleaning, by reason](docs/samples/02_cleaning_cs_detection_removed.png)
-
-![Construction-PPE photos removed by the cleaning, by reason](docs/samples/02_cleaning_construction_ppe_removed.png)
-
-![Training images with correct pseudo-labels](docs/samples/03_pseudo_labelling_good_samples.png)
-
-![Sixteen of the 130 tune frames with their hand-drawn boxes](docs/samples/04_tune_frames_labelled_sample.png)
-
-![Test video frames with the hand-labelled workers](docs/samples/06_test_videos_labelled_sample.png)
-
-## Reproducing the results
-
-Datasets and weights live in private project storage. Copy them into the repo folder, keeping
-the paths:
-
-| Path | Contents |
-| --- | --- |
-| `data/mendeley_ppe2286/raw/PPE2286y.zip` | The [Dataset of Personal Protective Equipment](https://doi.org/10.17632/zkzghjvpn2.7) download (Mendeley Data, CC BY 4.0): `provenance_manifest.csv`, the 200 author photos and the labels of all 1,846 images |
-| `data/mendeley_ppe2286/upstream/gdut/GDUT-HWD.zip` | The GDUT-HWD images, from the Google Drive link in the [GDUT-HWD repository](https://github.com/wujixiu/helmet-detection) |
-| `weights/detector/export/` | `yoloe26n_v2.onnx` (640 px) and `yoloe26n_v2_800.onnx` with their manifests |
-| `data/system_eval/models/` | PPE exports with class maps: `chd`, `yoloe26n_zs`, `yoloe26s_zs` (`.onnx` and `.json`) |
-
-### 1. Run the system and its baselines on the still-image benchmark
-
-```bash
-pip install transformers torch pillow   # TinyCLIP only
-python -c "import zipfile; zipfile.ZipFile('data/mendeley_ppe2286/raw/PPE2286y.zip').extractall('data/mendeley_ppe2286/x')"
-python -m eval.image_benchmark prepare --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --gdut-zip data/mendeley_ppe2286/upstream/gdut/GDUT-HWD.zip --out data/mendeley_ppe2286/full
-python -m eval.image_benchmark run --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --gdut data/mendeley_ppe2286/full --out data/image_benchmark/raw.pkl
-python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl
-python -m eval.image_benchmark compare --raw data/image_benchmark/raw.pkl
-python -m eval.image_benchmark time --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --gdut data/mendeley_ppe2286/full
-```
-
-`prepare` resizes the 1,646 GDUT-HWD images to 640 × 640 and names them after their labels.
-`run` saves every system's answer for every worker (about 35 minutes on the laptop); `score`
-and `compare` read that file. `--limit 20` runs a few images as a check; `--no-clip` leaves
-TinyCLIP out. `time` is the laptop time per image, not a Raspberry Pi number.
-
-### 2. Other results
-
-| Result | Where it is written | How to reproduce |
-| --- | --- | --- |
-| System against the baselines on still images | [`eval/RESULTS.md`](eval/RESULTS.md) | Step 1 |
-| Detector training and scores | [`training/RESULTS.md`](training/RESULTS.md) | Notebooks 1 to 4 and `evaluate_detector.py` in [`training/README.md`](training/README.md) |
-| Detector charts | [`docs/results/`](docs/results/README.md) | "Drawing them again" in that folder's README |
-| PPE candidates on Construction-PPE | [`eval/RESULTS.md`](eval/RESULTS.md) | `eval/ppe_candidates.py` and `eval/benchmark_ppe.py` ([eval README](eval/README.md)) |
-| Export parity, geometry, PPE follow-up | [`docs/REPORT.md`](docs/REPORT.md) | [Geometry guide](docs/geometry.md) and `training/parity_check.py` |
-
-## Repository layout
-
-```
-edge_camera/  per-camera pipeline, runs on each Pi
-site_server/  API, event store, officer web app, dashboard, ntfy; runs on the hub Pi
-training/     pseudo-labelling, fine-tuning, export (Colab or Kaggle)
-eval/         metrics harness, baselines, frozen systems, footage index
-configs/      thresholds and per-camera calibration
-scripts/      calibration and zone tools
-tests/        pytest
-docs/         plan, decisions, guides, report
-```
-
-## Documentation
-
-| Document | Purpose |
-| --- | --- |
-| [`docs/PLAN.md`](docs/PLAN.md) | Stages, tasks, owners and acceptance checks |
-| [`docs/decisions.md`](docs/decisions.md) | Decisions made after the architecture doc |
-| [`docs/REPORT.md`](docs/REPORT.md) | Verification report |
-| [`docs/full-node.md`](docs/full-node.md) | Full node on video, USB or Picamera2, with phone alerts |
-| [`docs/pi-setup.md`](docs/pi-setup.md) | Pi installation and acceptance |
-| [`docs/geometry.md`](docs/geometry.md) | Calibration, zones, machine activity |
-| [`docs/foundation.md`](docs/foundation.md) | Recorded-video detection, hub, upload queue, Docker |
-| [`docs/event-message.md`](docs/event-message.md) | The event format shared by node, hub and eval |
-| [`AGENTS.md`](AGENTS.md) | Constraints and rules for AI coding agents |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How the team works |
-
-## Data attribution
-
-Detector data:
-
-- **CS_Detection** (Roboflow Universe, CC BY 4.0): construction machines, for training. Its test split tests machine detection.
-- **Construction_workers** (Roboflow Universe, CC BY 4.0): workers on construction sites, for training.
-- **Construction-PPE** (Ultralytics, AGPL-3.0): workers with and without PPE, for training. Its helmet and vest labels test the PPE model choice.
-- **Peru Construction** (Universidad de Lima, CC BY 4.0): 1,046 images from rooftop site cameras, scores reported only. Most of its workers are too small at our input size to judge, which is outside our use case.
-
-The PPE model is the published Construction-Hazard-Detection YOLO26n (AGPL-3.0), recorded as
-O8 in [`docs/decisions.md`](docs/decisions.md). Other licences are listed in
-[`training/README.md`](training/README.md).
-
-## Privacy
-
-Processing stays on the device. There is no tracking and no identification. Evidence is visible
-only to the safety officer and supervisor, who confirm or dismiss every event. Development
-footage follows the consent and retention rules in [`CONTRIBUTING.md`](CONTRIBUTING.md) and
-[`docs/privacy.md`](docs/privacy.md).
+| D and O numbers | D1 to D24 are design decisions fixed in the architecture document; O1 to O8 are its open questions. New ones are logged in [docs/decisions.md](docs/decisions.md). |

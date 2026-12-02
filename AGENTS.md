@@ -68,7 +68,7 @@ eval/        image benchmark of the systems, PPE candidate checks, detector metr
 configs/     default.yaml (all thresholds), cameras/<id>.yaml (homography and zones)
 scripts/     one-off tools: calibration, zone drawing
 tests/       pytest
-docs/        PLAN.md, decisions.md, benchmarks.md, event-message.md, architecture/
+docs/        01- to 07- the system part by part, with results, PLAN.md, decisions.md, event-message.md, guides/, architecture/
 ```
 
 ## Setup, run, test

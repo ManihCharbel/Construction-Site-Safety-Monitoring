@@ -39,7 +39,7 @@ How the detector is trained and checked: the training runs on Colab or Kaggle an
 
 
 
-Runs in Google Colab or Kaggle, never on the Pi. Data is read from the shared Drive folder. Outputs (weights, logs) go back to Drive `weights/detector/`; results go in `RESULTS.md` here.
+Runs in Google Colab or Kaggle, never on the Pi. Data is read from the shared Drive folder. Outputs (weights, logs) go back to Drive `weights/detector/`; results go in [detector](../docs/02-detector.md).
 
 ## Data sources and licences
 
@@ -107,7 +107,7 @@ Rules: train on original images only, never Roboflow's augmented or pre-rotated 
   python training/cleaning_record.py --dataset cs_detection --root <cs_detection_compare> --out docs/data-cleaning
   python training/cleaning_record.py --dataset construction_ppe --root <clean/construction_ppe> --out docs/data-cleaning
   ```
-- `plot_results.py` (S1-5, S1-10): draws the scores from `evaluate_detector.py` as four charts for the report and the demo: precision, recall and mAP@0.5 of every detector on both test sets, recall per machine class, recall by box size (machines on CS_Detection, people on Peru) and the newest fine-tuned model's most common mistakes. Each detector keeps its colour in every chart; a 1280 px run is hatched. The charts go in `docs/results/`, listed in its `README.md`. Download the run's `results/detector` and `results/teacher` folders first:
+- `plot_results.py` (S1-5, S1-10): draws the scores from `evaluate_detector.py` as four charts for the report and the demo: precision, recall and mAP@0.5 of every detector on both test sets, recall per machine class, recall by box size (machines on CS_Detection, people on Peru) and the newest fine-tuned model's most common mistakes. Each detector keeps its colour in every chart; a 1280 px run is hatched. The charts go in `docs/results/` and are shown in [detector](../docs/02-detector.md). Download the run's `results/detector` and `results/teacher` folders first:
 
   ```
   python training/plot_results.py --results <results/detector> <results/teacher> --out docs/results
@@ -137,6 +137,6 @@ On Colab the notebooks read the zips from the shared Drive folder (set `SHARED` 
 2. `notebooks/pseudo_label.ipynb`: adds person boxes to CS_Detection and the missing ones to Construction-PPE (COCO YOLO), machine boxes from the teacher to all three datasets, then builds the training set.
 3. `notebooks/finetune_detector.ipynb`: fine-tunes YOLO26n on that set (S1-5). It then scores the fine-tuned model, stock COCO YOLO26n and YOLOE-26n zero-shot by the same rules on the CS_Detection test split and on Peru (reported only). The S1-5 person check runs afterwards on a laptop with `video_check.py --only person`.
 
-4. `notebooks/finetune_yoloe.ipynb`: fine-tunes YOLOE-26n on the same set with the same settings, from `yoloe26n_det_start.pt`, with its backbone frozen (`training/configs/yoloe26n_v1.yaml` and `yoloe26n_v2.yaml`), and scores it by the same rules. Why, and the results, are in `training/RESULTS.md`.
+4. `notebooks/finetune_yoloe.ipynb`: fine-tunes YOLOE-26n on the same set with the same settings, from `yoloe26n_det_start.pt`, with its backbone frozen (`training/configs/yoloe26n_v1.yaml` and `yoloe26n_v2.yaml`), and scores it by the same rules. Why, and the results, are in [detector](../docs/02-detector.md).
 
 `notebooks/pseudo_label_and_finetune.ipynb` runs 2 and 3 in one go (about 4 to 5 hours on a T4), once the teacher's scores have been checked. It skips the training set if its zip already exists and resumes the fine-tune, so a stopped run can be started again.

@@ -34,7 +34,7 @@ sources:
     # 360 images come with no worker labelled: unlabelled workers or real negatives is not
     # yet checked. Unlabelled workers would teach the model to ignore people. drop_empty runs
     # after the teacher adds machines, so only the 61 still empty are left out; the other 299
-    # are in (docs/training-data.md, known gaps).
+    # are in (docs/01-training-data.md, known gaps).
     drop_empty: true
   construction_ppe:
     # cleaned by training/prepare_construction_ppe.py; its test split is

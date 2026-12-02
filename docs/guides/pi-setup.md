@@ -1,43 +1,6 @@
 # Raspberry Pi preparation
 
-<!-- reader-summary:start -->
-
-## Summary
-
-How to prepare a Raspberry Pi 5 (4 GB) for the system: the operating system, camera, Wi-Fi with the internet off, Python and the NCNN bindings, copying the exported models, a ten-minute detector benchmark, running the node in a container and the 4 GB acceptance run. It is a procedure, not a record of finished measurements.
-
-## Definitions
-
-| Term | Meaning |
-| --- | --- |
-| Raspberry Pi 5 | A credit-card-sized computer used as the camera node and as the hub. The target has 4 GB of memory and no graphics card, so everything runs on its processor (CPU), at about 5 frames per second per camera. |
-| Pi bring-up | Setting up a new Raspberry Pi and measuring that the software runs on it: camera, speed, memory and temperature. |
-| Camera node | A small computer attached to one camera. It runs the whole analysis by itself, with no cloud and no server. |
-| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
-| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
-| H.264 and FFmpeg | H.264 is the video format phones play. FFmpeg is the program that encodes it. The Pi 5 has no hardware encoder, so a clip is encoded in software only after a violation is confirmed. |
-| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
-| Latency | How long one step takes, in milliseconds, here per frame or per batch of crops. |
-| Offline | Nothing needs the internet while the system runs. Alerts travel over the site's own Wi-Fi. |
-
-<!-- reader-summary:end -->
-
----
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-For the connected PPE/geometry service, use [Full node and phone alerts](full-node.md)
+For the connected PPE/geometry service, use [Run the node and the hub](run-node.md#the-full-node)
 and `compose.pi.yaml` together with the hub stack. The recorded detection/demo
 commands below remain available for diagnostics; they are not the full-node command.
 
@@ -67,7 +30,7 @@ inference. Measure encoding time on the actual Pi.
 3. Copy the exported `.param`, `.bin` and JSON manifest (or ONNX and manifest)
    from the training machine into the node's external weights directory.
 4. Copy a permitted tuning clip and run the recorded-video detection command
-   from `docs/foundation.md`. Check labels and pixel-coordinate boxes visually.
+   in [the run guide](run-node.md#detection-only-and-the-marked-demo). Check labels and pixel-coordinate boxes visually.
 5. Run the detector for ten minutes:
 
    ```bash
@@ -81,10 +44,10 @@ inference. Measure encoding time on the actual Pi.
    available, and CPU temperature. It loops a short input if necessary, but does not duplicate
    footage for evaluation or report a full-pipeline FPS number. Preserve its
    JSON outside Git and transcribe measured values with hardware details into
-   `docs/benchmarks.md`. Do not substitute a laptop result for a Pi measurement.
+   [offline edge deployment](../06-offline-edge-deployment.md#still-to-measure-on-the-pi). Do not substitute a laptop result for a Pi measurement.
 6. Test the stock detector and fine-tuned detector separately, with manifests
    containing their own class maps. Later, the PPE owner adds crop-model timings.
-7. Prepare and transfer hub/ntfy images as described in `docs/foundation.md`.
+7. Prepare and transfer hub/ntfy images as described in [the run guide](run-node.md#docker-and-the-android-acceptance-check).
    Verify the hub's persistent volumes and phone access. Build the node image
    as described below. Live node capture, buzzer, power-cycle acceptance and
    the integrated one-hour run remain Stage 4 deliverables.
@@ -160,6 +123,6 @@ established by those local results; verify the CI jobs or run the commands above
   network interruption. In Docker, container peak memory includes the FFmpeg
   child process. Use host `vcgencmd get_throttled` for throttling, and run the
   hub and ntfy during the check if they will share the same Pi.
-- Record the results in [benchmarks](benchmarks.md). The 4 GB build still needs
+- Record the results in [offline edge deployment](../06-offline-edge-deployment.md#still-to-measure-on-the-pi). The 4 GB build still needs
   this hardware run to establish whether it sustains the 5 FPS target without
   memory pressure or thermal throttling.

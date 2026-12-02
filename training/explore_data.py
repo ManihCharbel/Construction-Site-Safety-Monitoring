@@ -2,7 +2,7 @@
 at the detector's input size, and a grid of sample images with their boxes drawn.
 
 Reads a dataset folder or a Roboflow zip directly (no need to unzip 5 GB). Writes
-`<out>/<name>.json` (numbers for training/RESULTS.md) and `<out>/<name>_samples.jpg`.
+`<out>/<name>.json` (numbers for docs/01-training-data.md) and `<out>/<name>_samples.jpg`.
 
     python training/explore_data.py data/datasets/raw/cs_detection/CS_Detection.v2i.yolov8.zip \
         --out data/reports

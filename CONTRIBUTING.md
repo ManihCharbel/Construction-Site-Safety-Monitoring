@@ -141,7 +141,7 @@ A task is done only when all of these are true:
 1. The "Done when" check from `docs/PLAN.md` is shown in the PR (test output, screenshot, results file or demo link).
 2. New logic has tests, and CI is green (`pytest`, `ruff`).
 3. No thresholds or sizes are hard-coded; they are in `configs/default.yaml`.
-4. Any new number (speed, accuracy, metric) is written in `docs/benchmarks.md`, `training/RESULTS.md` or `eval/RESULTS.md`.
+4. Any new number (speed, accuracy, metric) is written in the doc it belongs to (`docs/01-training-data.md` to `docs/07-responsible-ml.md`).
 5. Any new dataset or model is recorded in `docs/decisions.md`.
 6. The diff has no data, weights, footage, photos or clips.
 7. The PR is approved and squash-merged.

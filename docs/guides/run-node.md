@@ -1,74 +1,8 @@
-# Foundation implementation and PPE handoff
+# Run the node and the hub
 
-<!-- reader-summary:start -->
-
-## Summary
-
-What was built first so the rest could follow: the path from a recorded video to three photos and a clip, the hub that receives and stores events, the Docker set-up, the export of a trained detector to a form the Pi can run, and the written privacy rules. It also explains how to install and test, how to export and run the detector, how to start the hub and the boundary where the PPE module plugs in, and lists the acceptance work that is still open.
-
-## Definitions
-
-| Term | Meaning |
-| --- | --- |
-| Camera node | A small computer attached to one camera. It runs the whole analysis by itself, with no cloud and no server. |
-| Hub | A second small computer on the site's local Wi-Fi. It receives events from the camera nodes, stores them and serves a web page to the safety officer. |
-| Event | One confirmed violation, sent as a short message with three highlighted photos and a short video clip. |
-| Detector | A neural network that looks at an image and draws a box around every object it recognises (here people and construction machines), with a class name and a confidence. |
-| NCNN and ONNX | File formats a trained model is exported to so it can run without PyTorch. NCNN is the fastest on the Raspberry Pi; ONNX Runtime is the portable alternative. |
-| Parity check | Running the original model and its exported copy on the same images to confirm they give the same boxes. |
-| Docker | Packages a program with everything it needs into a container that runs the same on any computer. Docker Compose starts several containers together. |
-| FastAPI and SQLite | FastAPI is a Python web framework used by the hub. SQLite is a database stored in one file. |
-| ntfy | A small notification server that runs on the hub and pushes alerts to a phone over local Wi-Fi. |
-| H.264 and FFmpeg | H.264 is the video format phones play. FFmpeg is the program that encodes it. The Pi 5 has no hardware encoder, so a clip is encoded in software only after a violation is confirmed. |
-| Store and forward | If the Wi-Fi drops, the node keeps its events in a local queue and sends them when the link returns, so none is lost or duplicated. |
-| PPE model | A second detector that runs on each worker's crop and looks for helmets and vests (or their absence). It is an existing public model; the project does not train it (decision D9). |
-| Raspberry Pi 5 | A credit-card-sized computer used as the camera node and as the hub. The target has 4 GB of memory and no graphics card, so everything runs on its processor (CPU), at about 5 frames per second per camera. |
-| Pi bring-up | Setting up a new Raspberry Pi and measuring that the software runs on it: camera, speed, memory and temperature. |
-| CI | Continuous integration: automatic tests and style checks that run on every proposed change before it is accepted. |
-
-<!-- reader-summary:end -->
-
----
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-This work prepares the recorded-video and local delivery path before the PPE
-module is integrated. The shared schema and event-message specification are
-unchanged. The detector training scripts, notebooks, labels, recorded scores,
-PPE settings, and decision entries are preserved.
-
-## What is available
-
-- S0-4a: CPU-only NCNN/ONNX detection, recorded-video entry point, detection log,
-  three highlighted JPEGs and an MP4 for an explicitly requested stand-in event.
-- S0-4b: photos-first event reception, SQLite metadata, immutable evidence,
-  delayed clip upload, an offline evidence page and a persistent ntfy outbox.
-  The small node upload queue makes this path recoverable after disconnection;
-  it is the delivery foundation for S4-2, not completion of Stage 4.
-- S0-9: hub Dockerfile, Compose with local ntfy and persistent volumes, CI image
-  build and health check.
-- S1-6: off-device export and a 20-image parity checker, with a class-order
-  manifest and model checksums. Scripts are implemented; real-model parity is
-  still a required measurement.
-- S1-7 preparation: detector-only CPU benchmark and Pi setup instructions.
-  Hardware bring-up and timings remain unverified.
-- S0-7: written privacy and retention rules. Team agreement and permission
-  records remain human acceptance steps.
-
-No task is declared merged or accepted by these files. Use the existing plan's
-acceptance checks and PR review process. Dependent branches are prepared for
-review; merge their prerequisites before merging dependent work.
+How to install and test the project, export the detector, run the full camera node on a recorded
+video or a camera, start the hub, run everything in Docker and check the alert on a phone.
+What these runs achieved is in [offline edge deployment](../06-offline-edge-deployment.md).
 
 ## Install and test
 
@@ -93,7 +27,7 @@ On Linux activate with `source .venv/bin/activate`. The node runtime imports
 neither PyTorch nor Ultralytics. The `onnx` extra installs CPU ONNX Runtime;
 the existing `pi` extra installs the NCNN bindings on ARM64.
 
-## Export the existing detector off-device
+## Export the detector (off the Pi)
 
 Do this in the training environment, where Ultralytics and conversion tools are
 available. Supply a local checkpoint, use a new filename for every version,
@@ -142,7 +76,159 @@ boxes fail the check; matched same-class boxes need IoU at least 0.9. All-empty
 comparisons do not count as successful validation. No real parity result is
 claimed until these commands have run with the team's checkpoint.
 
-## Run recorded-video detection
+## The full node
+
+`python -m edge_camera.node` connects the existing exported detector, quality gate,
+PPE model/rule, geometry, persistence vote, event rules, evidence and durable uploads.
+The node uses the team's selected PPE checkpoint and decision rules. `edge_camera.run`
+remains the separate detection and marked-demo tool ([below](#detection-only-and-the-marked-demo)).
+
+### Inputs and required files
+
+Prepare the current exports outside the Pi and copy them, with their checksum JSON
+manifests, into `weights/`. The default detector is the trained YOLOE-26n v2 at 800 px
+(NCNN `.param` plus `.bin` plus manifest); the selected PPE model is CHD ONNX plus its
+PPE manifest. A Git pull supplies neither weights nor manifests. Do not substitute
+the older Vinayakmane export/manifest: its format and selected model are different.
+
+Settings come from `configs/default.yaml`. `node.camera_size` selects capture size;
+`node.max_pending_events` bounds collected and queued evidence. The 4 GB configuration
+also limits completed clips waiting on the encoder with `node.max_queued_clips: 2`.
+Collection shares frame references between overlapping events. If the encoder queue
+fills, capture waits for a slot and logs the wait. This protects memory during a burst
+but can reduce live processing rate. On a slow live stream, encoded samples repeat
+to preserve elapsed clip duration while votes continue to count actual judgements.
+
+Without `--camera-geometry`, the node evaluates PPE only. Supply a calibrated
+per-camera YAML through `--camera-geometry` to enable zone facts and machine-danger
+rules. The frame dimensions must match that camera configuration. Image-space
+fallback uses the existing config switch and does not establish metre distances.
+
+### Native recorded-video check
+
+Install the normal project runtime, the ONNX extra/NCNN as needed, and system FFmpeg
+with libx264. Use an approved clip. To save real PPE events locally:
+
+```bash
+python -m edge_camera.node --video footage/input.mp4 --output data/full-node --new-run
+```
+
+This is the full pipeline, not `--demo-event`. To enable uploads, supply the local hub
+address and the video's actual timezone-aware capture time:
+
+```bash
+python -m edge_camera.node --video footage/input.mp4 --output data/full-node --new-run --hub-url http://PI_LAN_IP:8000 --queue-dir data/queue --start-at ACTUAL_CAPTURE_TIME_WITH_TIMEZONE
+```
+
+Replace both placeholders; a timestamp has the form `2026-01-01T10:00:00+02:00`.
+`--seconds` optionally limits the run. Results include per-frame `judgements.jsonl`,
+event folders with three highlighted JPEGs, H.264 MP4 and event JSON, and `run.json`.
+Use a fresh output folder or `--new-run`. The reported processing rate includes
+shutdown/encoding and is a run measurement, not an established Pi FPS claim.
+Add `--profile` to record interval processing FPS, Linux memory counters, temperature,
+collecting events, queued clips and encoder waits in `metrics.jsonl`.
+
+### USB and CSI camera choices
+
+USB camera on Linux/Pi:
+
+```bash
+python -m edge_camera.node --camera 0 --output data/live --new-run --profile --hub-url http://PI_LAN_IP:8000 --queue-dir data/queue
+```
+
+Ctrl+C or SIGTERM flushes collected evidence and stops workers. A disconnected camera
+is an error and must not be interpreted as "no violations". Retry uses the existing
+durable queue. On shutdown, unsent items remain on disk. A separate retry process
+can continue after a recorded run or application restart:
+
+```bash
+python -m scripts.retry_uploads --watch --hub-url http://PI_LAN_IP:8000 --queue-dir data/queue
+```
+
+For a ribbon/CSI camera, use native Raspberry Pi OS Picamera2 (OS-supported camera
+packages, with system site packages visible to the Python environment), then select
+`--csi` instead of `--camera 0`. Camera installation and device behavior require the
+actual Pi. `CSICapture` requests RGB888, whose array byte order is BGR for OpenCV;
+see the [official Picamera2 format mapping](https://github.com/raspberrypi/picamera2/blob/main/picamera2/request.py).
+The generic Docker image does not claim CSI/libcamera support. The supplied Docker
+device profile is for a USB `/dev/video0` camera only; it does not require privileged
+container access. Camera selection was undecided when this integration was prepared.
+
+### Connected Docker deployment
+
+The existing `compose.node.yaml` is the network-disabled detection test. For the
+connected application, combine the existing hub stack with `compose.pi.yaml`:
+
+1. Copy `.env.pi.example` to `.env.pi` and set `PI_LAN_IP` to the actual Pi Wi-Fi IP.
+   Its example address is not a discovered device. `SITE_SAFETY_BIND_IP` follows that
+   LAN address, allowing the phone to reach the hub/ntfy ports. Keep this on the
+   local trusted network; do not configure router internet port forwarding.
+2. Copy model files/manifests into `weights/`, and prepare `configs/` and `footage/`.
+   The USB camera size and geometry YAML must agree. For recorded uploads, fill in
+   `CAPTURE_START` and `NODE_VIDEO` in `.env.pi`.
+3. Build/load images for the target architecture before an offline test. On the Pi,
+   an online build is native ARM64. A laptop cross-build must explicitly use
+   `--platform linux/arm64`. See [the Pi setup guide](pi-setup.md) for buildx and image transfer.
+4. Choose exactly one input profile:
+
+```bash
+# Recorded video, including real PPE, evidence and uploads:
+docker compose --env-file .env.pi -f docker-compose.yml -f compose.pi.yaml --profile video up --build
+# Or the live USB camera (Linux/Pi):
+docker compose --env-file .env.pi -f docker-compose.yml -f compose.pi.yaml --profile usb up -d --build
+```
+
+The hub, local ntfy and retry worker run with either profile. The node can reach
+`http://hub:8000` over the Compose network; a named volume keeps evidence and queue
+paths stable across restarts. USB capture and the retry worker use `unless-stopped`;
+each node start creates a fresh run folder. Models/configs/footage are read-only.
+Do not enable both input profiles for the same camera.
+
+For offline transfer, prepare and save all three ARM64 images: `site-safety-node:pi`,
+`site-safety-hub:pi`, and the exact ntfy tag in `docker-compose.yml`. The hub build uses
+`site_server/Dockerfile`. Load all archives on the Pi, then use `up --no-build` (without
+`--build`) so no build dependencies or base images need downloading. Container image
+availability and correct architecture still need to be verified before field use.
+The ARM64 CI job prepares a downloadable offline bundle after its checks pass;
+see [Pi handoff](pi-handoff.md) for its contents, required external files and commands.
+
+For calibrated geometry in the container, add `--camera-geometry
+/app/configs/cameras/YOUR_CAMERA.yaml` to the chosen node service's command in a local
+Compose override. No example calibration is presented as a real camera measurement.
+
+### Phone check
+
+Connect an Android phone to the same Wi-Fi as the Pi. In the ntfy Android app,
+subscribe to topic `site-alerts` on server `http://PI_LAN_IP:8080`. Open
+`http://PI_LAN_IP:8000/health` in the phone browser first. The public event URLs in
+notifications use the LAN address, never the Docker-internal hostname `hub`.
+The notification opens `/events/<id>/view`, with the photos and clip. No CDN,
+cloud inference or internet connection is needed by the runtime.
+
+Confirm these on hardware: real PPE event arrives, image/clip open on the phone,
+notification still arrives with internet disabled, and Wi-Fi outage/reconnect loses
+no event. Keep the uploader running while testing recovery. The existing hub outbox
+retries failed notifications; the node queue retries failed evidence uploads.
+
+### Verification and limits
+
+Automated integration tests exercise the unchanged decision pipeline with controlled
+perception outputs, actual H.264 evidence, the real hub HTTP multipart API, a local
+HTTP notification receiver, photo/video/page retrieval and offline/restart retry.
+The Docker smoke also runs the full CLI with tiny synthetic ONNX models and manifests.
+These are software checks, not measured field accuracy or proof of a physical phone
+push, live Pi camera capture, power-cut recovery or target FPS. Buzzer/GPIO and camera
+health remain separate work. Existing officer review/dashboard branches are separate
+from this event viewer and are not overwritten by the integration.
+
+The isolated no-PyTorch synthetic ONNX smoke uses the full node CLI under a
+3 GiB container limit to leave headroom on the 4 GB device.
+Docker Compose validation confirmed the configured LAN port binding, phone-facing
+event URL, full-node USB entrypoint and connected node/hub network. Docker's Linux
+engine was not running locally, so image execution remains unverified. The current
+USB/CSI adapters and Android delivery still require actual device acceptance.
+
+## Detection only and the marked demo
 
 Use permitted tuning footage only. Missing models fail locally without any
 automatic download. Configure writable evidence and queue directories in a local
@@ -222,7 +308,7 @@ uploaders draining the same queue. A malformed entry is retained and reported
 while later valid entries can still be sent. If power is lost before an
 in-memory clip finishes encoding, photos may already be durable but the clip
 requires recovery/re-creation. Full node power-cycle handling remains Stage 4
-acceptance rather than a completed foundation guarantee.
+acceptance.
 
 ## Docker and the Android acceptance check
 
@@ -240,74 +326,16 @@ photo notification, and open its three photos and playable clip. Cut Wi-Fi for
 two minutes, produce an event, reconnect and retry the queue. Record the result.
 No Android or Wi-Fi test is claimed by the automated software tests.
 
-### Workstation recovery trial (S4-2)
-
-On the workstation, Docker Compose ran the hub and self-hosted ntfy on local
-ports. The node queued three synthetic events with H.264 evidence while both
-services were stopped for two minutes. The retry command ran with `--watch`
-and kept retrying every 10 seconds. After the hub came back, it
-received all three events within 7.06 seconds of the first healthy response
-observed by the test. All twelve evidence files matched the originals
-byte-for-byte. After ntfy was started separately, it published one message per
-event. Each message pointed to the expected event URL and linked to its first
-photo. The hub stored one row per event and acknowledged all three messages.
-The physical Wi-Fi outage and Android notification checks still require the
-site setup.
-
 Images and packages must be fetched during preparation. Use `docker save` and
 `docker load` to transfer prepared images when installing without internet.
 The hub and ntfy services use persistent named volumes and restart automatically.
 The node ARM64 image belongs to S2-7 and is not supplied as a completed node
 deployment here. See [ntfy installation](https://docs.ntfy.sh/install/).
 
-This foundation follows the design's isolated trusted-LAN/no-account model.
+The hub follows the design's isolated trusted-LAN, no-account model.
 Anyone with access to these LAN services can access evidence or publish events;
 do not expose them through router port forwarding or public hosting. Officer
 review actions, history filtering and the full dashboard remain S4 work.
-
-## PPE integration boundary
-
-`Detector.detect(full_resolution_bgr_frame, frame_index)` returns
-`list[edge_camera.schema.Detection]` in full-resolution pixel coordinates. It
-returns person and allowed machine detections from one full-frame inference.
-No tracker, identity, extra person model, PPE model, or PPE rule is added.
-
-The PPE owner can consume these detections and the original frame, review/reuse
-the existing `gate.py` branch, implement `ppe.py`, and return the existing `Crop`
-and `PPEResult` types.
-The existing quality-gate/PPE config sections and tri-state enum remain intact.
-`write_photos` consumes an existing confirmed `Event`; it does not decide which
-worker violates a rule. Real-event voting/rules belong to S2/S4, and must replace
-the explicit demonstration path rather than silently treating detection as PPE.
-
-## Remaining acceptance work
-
-- Run real checkpoint exports and 20-image parity on both supported runtimes.
-- Run the Pi benchmark, camera bring-up and restart checks with actual hardware.
-- Perform the Android/offline notification check and Docker build where available.
-- Complete footage source URLs and permission evidence; do not invent these.
-- Review v2 pseudo-labels and resolve the pending class/decision entries as a team.
-- Obtain the required independent PR approval and green CI before merging.
-
-The PPE candidate benchmarks, PPE model selection, quantization that depends on
-that selection, quality gate, PPE inference and tri-state decisions remain with
-the PPE owner. Geometry, production event rules, live deployment, event-level
-evaluation and the final report follow integration; they are not prerequisite
-completion claims in this foundation.
-
-## Existing unmerged work
-
-Remote branches already propose `s0-4a-laptop-pipeline`, `s0-4b-hub-minimum`,
-`s2-2-quality-gate` and `s2-4-persistence-vote`. They are not on the current main
-branch. Their source and branch tips are preserved. The gate and vote modules
-can consume the shared Detection objects; reuse that work rather than rewriting
-it. The hub keeps the named-photo and POST-clip wire protocol as described above.
-
-The earlier laptop runner/evidence helpers and hub Python APIs are separate
-implementations from this proposal. This work does not claim that both runners
-or both stores can be merged wholesale or share an existing live data directory.
-Reviewers should select one implementation per task and port required fixes
-explicitly. The PPE owner still controls gate/PPE integration and model choice.
 
 H.264/yuv420p is used for browser video; see the
 [MDN codec guide](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Video_codecs).
