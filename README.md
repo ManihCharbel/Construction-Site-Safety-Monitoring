@@ -4,6 +4,7 @@
 [![node-container](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/actions/workflows/node-container.yml/badge.svg)](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/actions/workflows/node-container.yml)
 ---
 ---
+---
 
 
 <!-- reader-summary:start -->
@@ -65,7 +66,7 @@ This project builds a safety monitor for construction sites that runs entirely o
 2. [`docs/PLAN.md`](docs/PLAN.md): the work split into numbered tasks, with owners and checks.
 3. [`docs/decisions.md`](docs/decisions.md): the design decisions taken, with the reasons and the rejected options.
 4. [`docs/history.md`](docs/history.md): the same decisions in time order, easiest to follow.
-5. **The data**: [`docs/training-data.md`](docs/training-data.md), then [`docs/data-cleaning/README.md`](docs/data-cleaning/README.md), then [`docs/data-cleaning/cs_detection_eda.md`](docs/data-cleaning/cs_detection_eda.md).
+5. **The data**: [`docs/training-data.md`](docs/training-data.md), then [`docs/data-cleaning/README.md`](docs/data-cleaning/README.md), then [`docs/data-cleaning/cs_detection_eda.md`](docs/data-cleaning/cs_detection_eda.md), then the pictures in [`docs/samples.md`](docs/samples.md).
 6. **The detector**: [`training/README.md`](training/README.md), then [`training/RESULTS.md`](training/RESULTS.md), then [`docs/results/README.md`](docs/results/README.md).
 7. **PPE and system evaluation**: [`eval/README.md`](eval/README.md), then [`eval/RESULTS.md`](eval/RESULTS.md), then [`docs/benchmarks.md`](docs/benchmarks.md), then [`docs/REPORT.md`](docs/REPORT.md).
 8. **How the system works**: [`docs/event-message.md`](docs/event-message.md), [`docs/geometry.md`](docs/geometry.md), [`docs/full-node.md`](docs/full-node.md), [`docs/foundation.md`](docs/foundation.md).
@@ -92,6 +93,8 @@ README.md                           start here: what the system is, how to run i
 |   +-- data-cleaning/
 |   |   +-- README.md               which photos of two datasets were kept or removed, and why
 |   |   +-- cs_detection_eda.md     label check and charts for the CS_Detection dataset
+|   |
+|   +-- samples.md                  pictures of what we did to the data, and where the sheets are
 |   |
 |   +-- event-message.md            the exact format of an alert message
 |   +-- geometry.md                 camera calibration and zone drawing
@@ -126,6 +129,7 @@ README.md                           start here: what the system is, how to run i
 | Who does what, and what is still open? | [`docs/PLAN.md`](docs/PLAN.md) |
 | Why was a model or dataset chosen? | [`docs/decisions.md`](docs/decisions.md), [`docs/history.md`](docs/history.md) |
 | Where did the training images come from and how were they cleaned? | [`docs/training-data.md`](docs/training-data.md), [`docs/data-cleaning/README.md`](docs/data-cleaning/README.md) |
+| What do the data and the cleaning look like? | [`docs/samples.md`](docs/samples.md) |
 | How good is the detector? | [`training/RESULTS.md`](training/RESULTS.md), [`docs/results/README.md`](docs/results/README.md) |
 | How good is the helmet and vest check? | [`eval/RESULTS.md`](eval/RESULTS.md) |
 | How are false alarms and recall measured? | [`eval/README.md`](eval/README.md) |
