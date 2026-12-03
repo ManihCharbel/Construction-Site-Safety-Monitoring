@@ -49,7 +49,7 @@ On macOS, click **Allow** when it asks about incoming connections.
 
 ## 3. Pi: get the code and the models
 
-On the Pi (64-bit Raspberry Pi OS with Docker installed, see [Pi setup](pi-setup.md)):
+On the Pi (**64-bit** Raspberry Pi OS Lite, see [Pi setup](pi-setup.md)):
 
 ```bash
 git clone https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring.git
@@ -66,14 +66,31 @@ page in a logged-in browser, copy them to `data/release/` on the Pi and run
 
 ## 4. Pi: run a video
 
-Copy a construction video (one whose licence allows reuse) into `footage/`, then:
+Copy a construction video (one whose licence allows reuse) into `footage/`. Use the **laptop's**
+address: the Pi sends the alerts to it. There are two ways to run; both stop early with a clear
+message if the laptop does not answer.
+
+**Small Pi (Pi 3, 1 GB): without Docker**
+
+```bash
+.venv/bin/python -m scripts.fetch_release --only node detector   # after the first run creates .venv
+./scripts/pi_demo_native.sh <laptop-address> video.mp4
+```
+
+The first run installs FFmpeg and a Python environment and turns on 2 GB of swap (it asks for the
+sudo password). Before the first run `.venv` does not exist yet; use `python3 -m scripts.fetch_release`
+for the models instead. It uses `configs/pi3.yaml`: the 640 px detector, 2 checks per second and
+smaller buffers. A Pi 3 is several times slower than the video, so a one-minute clip can take
+five minutes or more; alerts still arrive. Use a short video at 720p or smaller. These settings are
+for the demo only; results in the docs use `default.yaml` on a Pi 5.
+
+**Pi 5, or to inspect the exact container: with Docker** (install Docker first, see [Pi setup](pi-setup.md))
 
 ```bash
 ./scripts/pi_demo.sh <laptop-address> video.mp4
 ```
 
 The first run builds the node image (10 to 20 minutes on a Pi 5); later runs start at once.
-The script stops early with a clear message if the laptop does not answer.
 
 ## What you see
 
