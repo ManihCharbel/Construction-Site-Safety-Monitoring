@@ -12,7 +12,9 @@ stream into alerts:
   that place alert again.
 
 "Place" is box overlap at the vote's `same_place_iou`, the same notion of place as the vote
-(D10); there is no worker ID. Times are seconds on the node's clock.
+(D10), or a box whose centre moved at most `same_place_max_move` of the open event's box height
+since its last confirmation, so a worker walking between checks keeps one alert. There is no
+worker ID. Times are seconds on the node's clock.
 """
 
 from __future__ import annotations
@@ -46,6 +48,13 @@ class RuleOutput:
     escalated: bool
 
 
+def moved(before: Box, after: Box) -> float:
+    """How far the box centre moved, in heights of the earlier box."""
+    dx = (after.x1 + after.x2 - before.x1 - before.x2) / 2
+    dy = (after.y1 + after.y2 - before.y1 - before.y2) / 2
+    return (dx * dx + dy * dy) ** 0.5 / max(before.height, 1e-6)
+
+
 class RulesEngine:
     def __init__(self, cfg: dict[str, Any], camera_id: str, clock_start: datetime) -> None:
         rules = cfg["rules"]
@@ -53,6 +62,7 @@ class RulesEngine:
         self.escalate_after = rules["escalate_after_seconds"]
         self.severity = {EventType(k): Severity(v) for k, v in rules["severity"].items()}
         self.same_place_iou = cfg["vote"]["same_place_iou"]
+        self.max_move = rules["same_place_max_move"]
         self.camera_id = camera_id
         self.clock_start = clock_start
         self.open: list[OpenEvent] = []
@@ -65,13 +75,17 @@ class RulesEngine:
         """Close events not confirmed within the cooldown."""
         self.open = [o for o in self.open if now - o.last_seen <= self.cooldown]
 
+    def same_place(self, open_box: Box, box: Box) -> bool:
+        return open_box.iou(box) >= self.same_place_iou or moved(open_box, box) <= self.max_move
+
     def add(self, confirmation: Confirmation, zone: str | None = None) -> RuleOutput:
         now = confirmation.confirmed_at
         self.expire(now)
+        box = confirmation.box
         same_type = [o for o in self.open if o.event.type == confirmation.event_type]
-        place = max(
-            (o for o in same_type if o.box.iou(confirmation.box) >= self.same_place_iou),
-            key=lambda o: o.box.iou(confirmation.box),
+        place = min(
+            (o for o in same_type if self.same_place(o.box, box)),
+            key=lambda o: (-o.box.iou(box), moved(o.box, box)),
             default=None,
         )
         if place is None:

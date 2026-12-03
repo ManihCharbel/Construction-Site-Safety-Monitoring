@@ -82,6 +82,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "clip_preset",
             "clip_threads",
             "severity",
+            "same_place_max_move",
         }
     ),
     "delivery": frozenset({"hub_url", "ntfy_url", "ntfy_topic", "queue_dir", "retry_seconds"}),
@@ -168,9 +169,9 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
             f"missing detector runtime settings {sorted(missing)}; update the local config"
         )
     rules = cfg["rules"]
-    missing = {"clip_crf", "clip_preset"} - rules.keys()
+    missing = {"clip_crf", "clip_preset", "same_place_max_move"} - rules.keys()
     if missing:
-        raise ConfigError(f"missing clip settings {sorted(missing)}; update the local config")
+        raise ConfigError(f"missing rules settings {sorted(missing)}; update the local config")
     geometry = cfg["geometry"]
     missing = {
         "activity_min_visible_fraction",
@@ -232,6 +233,8 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
     for key in ("clip_before_seconds", "clip_after_seconds"):
         if not finite(rules[key]) or rules[key] < 0:
             raise ConfigError(f"rules.{key} must be non-negative")
+    if not finite(rules["same_place_max_move"]) or rules["same_place_max_move"] < 0:
+        raise ConfigError("rules.same_place_max_move must be non-negative")
     if not finite(rules["clip_crf"]) or not 0 <= rules["clip_crf"] <= 51:
         raise ConfigError("rules.clip_crf must be in [0, 51]")
     if "clip_threads" in rules and (

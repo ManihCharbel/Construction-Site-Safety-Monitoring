@@ -1,3 +1,4 @@
+import copy
 from datetime import UTC, datetime
 
 from edge_camera.config import load_config
@@ -61,3 +62,25 @@ def test_the_place_follows_a_walking_worker():
         rules.add(confirm(10 + k, Box(100 + 10 * k, 100, 150 + 10 * k, 250))) for k in range(1, 20)
     ]
     assert all(o.kind == "merge" for o in out)
+
+
+def test_a_worker_who_moves_further_than_the_overlap_keeps_one_alert():
+    rules = engine()
+    assert rules.add(confirm(10, Box(100, 100, 150, 250))).kind == "new"
+    # 60 px to the right of a 150 px tall box: no overlap left, 0.4 box heights moved
+    assert rules.add(confirm(11, Box(160, 100, 210, 250))).kind == "merge"
+
+
+def test_a_worker_far_away_is_a_new_alert():
+    rules = engine()
+    assert rules.add(confirm(10, Box(100, 100, 150, 250))).kind == "new"
+    # 300 px away: two box heights
+    assert rules.add(confirm(11, Box(400, 100, 450, 250))).kind == "new"
+
+
+def test_overlap_alone_when_the_allowance_is_zero():
+    cfg = copy.deepcopy(CFG)
+    cfg["rules"]["same_place_max_move"] = 0
+    rules = RulesEngine(cfg, "cam1", START)
+    assert rules.add(confirm(10, Box(100, 100, 150, 250))).kind == "new"
+    assert rules.add(confirm(11, Box(160, 100, 210, 250))).kind == "new"
