@@ -1,0 +1,1307 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Site Safety Dashboard</title>
+<style>
+:root{
+  --page:#0b0b0c; --surface:#151517; --surface-2:#1e1e21; --line:#2a2a2e; --grid:#26262a;
+  --ink:#f4f2ef; --ink-2:#a19d98; --ink-3:#6e6a66;
+  --brand:#ff5a1f; --brand-2:#ff8a3d; --brand-ink:#fff;
+  --display:Bahnschrift,"Arial Narrow","Roboto Condensed","Segoe UI",system-ui,sans-serif;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05;
+  --critical:#dc3c3d; --warning:#fbb315; --good:#0aac23; --info:#338ced;
+  --critical-bg:rgba(220,60,61,.14); --warning-bg:rgba(251,179,21,.14); --good-bg:rgba(10,172,35,.14); --info-bg:rgba(51,140,237,.14);
+  --shadow:0 8px 30px rgba(0,0,0,.45);
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --page:#f4f1ec; --surface:#ffffff; --surface-2:#f7f4f0; --line:#e6e0d8; --grid:#ebe6df;
+  --ink:#16140f; --ink-2:#5f5a52; --ink-3:#8f887e;
+  --brand:#e8490f; --brand-2:#ff7a2b;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
+  --critical-bg:rgba(220,60,61,.10); --warning-bg:rgba(242,166,0,.14); --good-bg:rgba(10,172,35,.10); --info-bg:rgba(37,125,224,.10);
+  --shadow:0 8px 30px rgba(0,0,0,.12);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--s1)}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- top bar ---------- */
+.hazard{height:6px;background:repeating-linear-gradient(135deg,var(--brand) 0 14px,#111 14px 28px)}
+header.top{display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;white-space:nowrap}
+.logo svg{flex:none}
+.logo small{display:block;font-weight:500;font-size:12px;color:var(--ink-2)}
+.top .spacer{flex:1}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;background:var(--surface-2);border:1px solid var(--line);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px var(--good-bg)}
+.dot.bad{background:var(--critical);box-shadow:0 0 0 3px var(--critical-bg)}
+.dot.warn{background:var(--warning);box-shadow:0 0 0 3px var(--warning-bg)}
+.clock{font-weight:600;color:var(--ink-2);white-space:nowrap}
+.icon-btn{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:7px 10px;display:inline-flex;align-items:center;gap:6px}
+.icon-btn:hover{border-color:var(--ink-3)}
+
+/* ---------- tabs ---------- */
+nav.tabs{display:flex;gap:4px;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:61px;z-index:19}
+.tab{background:none;border:0;padding:12px 14px;color:var(--ink-2);font-weight:600;border-bottom:3px solid transparent;white-space:nowrap;display:inline-flex;gap:8px;align-items:center}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--brand)}
+.badge{min-width:20px;padding:1px 7px;border-radius:999px;background:var(--critical);color:#fff;font-size:12px;font-weight:700;text-align:center}
+.badge:empty{display:none}
+
+main{max-width:1320px;margin:0 auto;padding:20px}
+section.view{display:none}
+section.view.active{display:block}
+h2{font-size:20px;margin:0 0 4px}
+.sub{color:var(--ink-2);margin:0 0 18px}
+h3{font-size:15px;margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.card-head p{margin:2px 0 0;color:var(--ink-2);font-size:13px}
+.grid{display:grid;gap:16px}
+.g-kpi{grid-template-columns:repeat(5,minmax(0,1fr))}
+.g-2{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.g-2e{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mt{margin-top:16px}
+
+/* ---------- KPI tiles ---------- */
+.kpi{position:relative;overflow:hidden}
+.kpi .label{color:var(--ink-2);font-size:13px;font-weight:600}
+.kpi .value{font-size:34px;font-weight:750;letter-spacing:-.02em;margin-top:4px}
+.kpi .hint{font-size:12.5px;color:var(--ink-2);margin-top:2px}
+.kpi.alert{border-color:var(--critical)}
+.kpi.alert .value{color:var(--critical)}
+.kpi .bar{position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line)}
+.kpi.alert .bar{background:var(--critical)}
+
+/* ---------- banner ---------- */
+.banner{display:none;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;background:var(--critical-bg);border:1px solid var(--critical);margin-bottom:16px;font-weight:600}
+.banner.show{display:flex}
+.banner .grow{flex:1}
+.btn{border:1px solid var(--line);background:var(--surface-2);border-radius:10px;padding:8px 14px;font-weight:600}
+.btn:hover{border-color:var(--ink-3)}
+.btn.primary{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.btn.danger{background:var(--critical);border-color:var(--critical);color:#fff}
+.btn.ok{background:var(--good);border-color:var(--good);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* ---------- alert list ---------- */
+.alerts{display:flex;flex-direction:column;gap:8px}
+.alert-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);cursor:pointer;text-align:left;width:100%}
+.alert-row:hover{border-color:var(--ink-3)}
+.alert-row.overdue{border-color:var(--critical);box-shadow:inset 4px 0 0 var(--critical)}
+.alert-row.fresh{animation:flash 1.6s ease-out}
+@keyframes flash{0%{background:var(--warning-bg)}100%{background:var(--surface-2)}}
+.thumb{width:64px;height:44px;border-radius:8px;object-fit:cover;background:var(--line);display:block}
+.a-title{font-weight:650;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.a-meta{color:var(--ink-2);font-size:13px;margin-top:2px}
+.a-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;border:1px solid transparent}
+.tag.urgent{background:var(--critical-bg);color:var(--critical);border-color:var(--critical)}
+.tag.standard{background:var(--warning-bg);color:var(--ink);border-color:var(--warning)}
+.tag.new{background:var(--info-bg);color:var(--ink);border-color:var(--info)}
+.tag.confirmed{background:var(--critical-bg);color:var(--ink);border-color:transparent}
+.tag.dismissed{background:var(--surface);color:var(--ink-2);border-color:var(--line)}
+.tag.late{background:var(--critical);color:#fff}
+.tag.sent{background:var(--good-bg);color:var(--ink)}
+.tag.waiting{background:var(--warning-bg);color:var(--ink)}
+.tag svg{flex:none}
+.empty{padding:30px;text-align:center;color:var(--ink-2)}
+
+/* ---------- filters ---------- */
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.filters select,.filters input{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.filters .count{margin-left:auto;color:var(--ink-2);font-size:13px}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:5px 12px;border-radius:7px;font-weight:600;color:var(--ink-2)}
+.seg button[aria-pressed="true"]{background:var(--surface-2);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+
+/* ---------- charts ---------- */
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.axis text{fill:var(--ink-2);font-size:12px}
+.gridline{stroke:var(--grid);stroke-width:1}
+.baseline{stroke:var(--ink-3);stroke-width:1}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);margin-bottom:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.tooltip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:10px;padding:8px 10px;font-size:13px;min-width:150px;opacity:0;transition:opacity .12s;z-index:5}
+.tooltip.show{opacity:1}
+.tooltip b{display:block;margin-bottom:4px}
+.tooltip .r{display:flex;justify-content:space-between;gap:14px;color:var(--ink-2)}
+.tooltip .r span:last-child{color:var(--ink);font-weight:600}
+.tooltip .r i{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:6px}
+.hit{fill:transparent}
+.hit:hover + .hover-band,.col:hover .hover-band{opacity:1}
+.hover-band{fill:var(--ink);opacity:0;transition:opacity .1s}
+.col:hover .hover-band{opacity:.05}
+.linkish{background:none;border:0;color:var(--s1);font-weight:600;padding:0;font-size:13px}
+table.data{width:100%;border-collapse:collapse;font-size:13.5px}
+table.data th,table.data td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+table.data th{color:var(--ink-2);font-weight:600;font-size:12.5px}
+table.data td.n,table.data th.n{text-align:right;font-variant-numeric:tabular-nums}
+
+/* ---------- cameras ---------- */
+.cam{display:flex;flex-direction:column;gap:10px}
+.cam-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.cam-name{font-weight:700}
+.cam-id{color:var(--ink-2);font-size:12.5px}
+.cam-view{border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#0b0f14}
+.cam-view svg{display:block;width:100%;height:auto}
+.cam-view.off{position:relative}
+.cam-view.off::after{content:"NO SIGNAL";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:800;letter-spacing:.2em;background:rgba(0,0,0,.6)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stat{background:var(--surface-2);border-radius:8px;padding:6px 8px}
+.stat .k{font-size:11.5px;color:var(--ink-2)}
+.stat .v{font-weight:700}
+.zone-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2)}
+.zone-legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:10px;border-radius:2px;display:inline-block}
+.mini-cams{display:flex;flex-direction:column;gap:8px}
+.mini-cam{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2)}
+.mini-cam .grow{flex:1;min-width:0}
+.mini-cam .n{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-cam .m{font-size:12.5px;color:var(--ink-2)}
+
+/* ---------- drawer ---------- */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+.scrim.show{opacity:1;pointer-events:auto}
+aside.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow);transform:translateX(100%);transition:transform .25s ease;z-index:41;display:flex;flex-direction:column}
+aside.drawer.show{transform:none}
+.d-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.d-head .grow{flex:1}
+.d-head h3{font-size:18px}
+.d-body{padding:16px 18px;overflow-y:auto;flex:1}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.photo figure{margin:0}
+.photo img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block;cursor:zoom-in}
+.photo figcaption{font-size:12px;color:var(--ink-2);margin-top:4px;text-align:center}
+.clip{margin-top:12px;position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.clip img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;filter:brightness(.75)}
+.clip .play{position:absolute;inset:0;display:grid;place-items:center}
+.clip .play span{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.6);display:grid;place-items:center;border:2px solid #fff}
+.clip .cap{position:absolute;left:10px;bottom:8px;color:#fff;font-size:12.5px;font-weight:600;text-shadow:0 1px 3px #000}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:16px 0;font-size:14px}
+.facts dt{color:var(--ink-2)}
+.facts dd{margin:0;font-weight:600}
+.timeline{list-style:none;margin:0 0 16px;padding:0}
+.timeline li{display:flex;gap:10px;padding:6px 0;position:relative}
+.timeline li::before{content:"";position:absolute;left:7px;top:22px;bottom:-6px;width:2px;background:var(--line)}
+.timeline li:last-child::before{display:none}
+.timeline .tdot{width:16px;height:16px;border-radius:50%;flex:none;margin-top:2px;border:3px solid var(--surface);box-shadow:0 0 0 2px var(--good);background:var(--good)}
+.timeline .tdot.wait{box-shadow:0 0 0 2px var(--warning);background:var(--warning)}
+.timeline .tdot.todo{box-shadow:0 0 0 2px var(--line);background:var(--surface-2)}
+.timeline .tt{font-size:13px;color:var(--ink-2)}
+.decide{border-top:1px solid var(--line);padding:14px 18px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.decide .row{display:flex;gap:10px;flex-wrap:wrap}
+.decide .row .btn{flex:1;padding:12px}
+.decide select{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:9px}
+.decided{padding:10px 12px;border-radius:10px;background:var(--surface-2);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;z-index:60;padding:20px}
+.lightbox.show{display:grid}
+.lightbox img{max-width:100%;max-height:90vh;border-radius:12px}
+
+/* ---------- phone alerts ---------- */
+.phone{width:280px;margin:0 auto;border-radius:34px;border:10px solid #000;background:linear-gradient(160deg,#24324a,#0e1520);padding:42px 12px 30px;min-height:430px;position:relative;box-shadow:var(--shadow)}
+.phone::before{content:"";position:absolute;top:10px;left:50%;transform:translateX(-50%);width:84px;height:22px;border-radius:12px;background:#000}
+.phone .time{color:#fff;text-align:center;font-size:44px;font-weight:300;margin-bottom:18px}
+.notif{background:rgba(255,255,255,.92);color:#111;border-radius:16px;padding:10px 12px;margin-bottom:8px;font-size:13px}
+.notif .app{display:flex;justify-content:space-between;color:#555;font-size:11.5px;margin-bottom:3px}
+.notif b{display:block}
+.notif .tap{color:#1a5fb4;font-weight:600;font-size:12px;margin-top:3px}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+.steps li{counter-increment:s;display:flex;gap:10px;align-items:flex-start}
+.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--brand);color:var(--brand-ink);font-weight:800;display:grid;place-items:center;font-size:13px}
+code{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+
+/* ---------- toast ---------- */
+.toasts{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:70;width:min(440px,calc(100% - 24px))}
+.toast{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--brand);box-shadow:var(--shadow);border-radius:12px;padding:10px 14px;font-size:14px;animation:up .25s ease}
+.toast b{display:block}
+@keyframes up{from{transform:translateY(12px);opacity:0}}
+
+footer{max-width:1320px;margin:0 auto;padding:6px 20px 30px;color:var(--ink-3);font-size:12.5px;display:flex;gap:18px;flex-wrap:wrap}
+footer span{display:inline-flex;gap:6px;align-items:center}
+
+/* =================== FANCY LAYER =================== */
+.hazard{height:4px;background:linear-gradient(90deg,var(--brand),var(--brand-2) 40%,transparent 100%)}
+header.top{background:color-mix(in srgb,var(--page) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.logo{font-family:var(--display);font-size:20px;letter-spacing:.02em;text-transform:uppercase}
+.logo b{color:var(--brand)}
+.logo small{font-family:system-ui,sans-serif;text-transform:none;letter-spacing:0}
+.pill{background:transparent;border-color:var(--line)}
+.btn{border-radius:999px;padding:9px 18px}
+.btn.primary{background:linear-gradient(135deg,var(--brand),var(--brand-2));border:0;box-shadow:0 6px 22px color-mix(in srgb,var(--brand) 40%,transparent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.icon-btn{border-radius:999px}
+
+nav.tabs{background:color-mix(in srgb,var(--page) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:10px 20px;gap:8px;border-bottom:1px solid var(--line)}
+.tab{border:1px solid var(--line);border-radius:999px;padding:8px 18px;font-family:var(--display);text-transform:uppercase;letter-spacing:.06em;font-size:14px}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--page);border-color:var(--ink)}
+.tab[aria-selected="true"] .badge{background:var(--brand)}
+
+h2{font-family:var(--display);text-transform:uppercase;font-size:34px;letter-spacing:.01em;line-height:1}
+h2::after{content:"";display:block;width:56px;height:4px;background:var(--brand);margin-top:10px;border-radius:2px}
+h3{font-family:var(--display);text-transform:uppercase;letter-spacing:.05em;font-size:16px}
+.sub{margin-top:12px}
+
+.card{border-radius:20px;background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 100%,#fff 2%),var(--surface));transition:transform .2s,border-color .2s,box-shadow .2s}
+.card:hover{border-color:color-mix(in srgb,var(--brand) 45%,var(--line))}
+.kpi{padding:18px 18px 16px}
+.kpi:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.35)}
+.kpi .bar{display:none}
+.kpi .label{text-transform:uppercase;letter-spacing:.08em;font-size:11.5px}
+.kpi .value{font-family:var(--display);font-size:46px;font-weight:700;line-height:1.05}
+.kpi::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--brand) 22%,transparent),transparent 70%)}
+.kpi.alert{background:linear-gradient(160deg,color-mix(in srgb,var(--critical) 16%,var(--surface)),var(--surface))}
+.kpi.alert::after{background:radial-gradient(circle,color-mix(in srgb,var(--critical) 35%,transparent),transparent 70%)}
+
+.alert-row{border-radius:16px;transition:transform .15s,border-color .15s,background .15s}
+.alert-row:hover{transform:translateX(3px);background:color-mix(in srgb,var(--brand) 6%,var(--surface-2))}
+.thumb{width:76px;height:52px;border-radius:10px}
+.a-title{font-size:15.5px}
+.seg{border-radius:999px}
+.seg button{border-radius:999px}
+.filters select,.filters input{border-radius:999px;padding:8px 14px}
+.cam-view{border-radius:14px}
+.stat{border-radius:10px}
+.banner{border-radius:16px}
+
+/* hero */
+.hero{position:relative;overflow:hidden;border-radius:26px;margin-bottom:18px;min-height:300px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+  background:radial-gradient(120% 140% at 85% 10%,#ff6a2a 0%,#c93a0b 28%,#3a1405 58%,#0d0a08 80%);color:#fff;isolation:isolate}
+.hero::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,transparent 1px 80px),repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 1px,transparent 1px 80px);z-index:-1;mask-image:linear-gradient(90deg,#000,transparent 70%)}
+.hero-copy{padding:30px 32px;display:flex;flex-direction:column;justify-content:center;gap:20px;position:relative;z-index:1}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#ffd7c4}
+.eyebrow .live{width:8px;height:8px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 0 rgba(255,59,48,.7);animation:pulse 1.8s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
+.hero h1{font-family:var(--display);font-size:clamp(36px,4.3vw,62px);line-height:.92;margin:12px 0 0;text-transform:uppercase;letter-spacing:-.005em;font-weight:700}
+.hero h1 span{color:transparent;-webkit-text-stroke:1.5px #fff}
+.hero p{margin:12px 0 0;color:#ffe3d6;max-width:440px}
+.hero-stats{display:flex;gap:12px;flex-wrap:wrap}
+.hstat{background:rgba(0,0,0,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:10px 16px;min-width:120px}
+.hstat .v{font-family:var(--display);font-size:32px;font-weight:700;line-height:1}
+.hstat .k{font-size:11.5px;text-transform:uppercase;letter-spacing:.1em;color:#ffd7c4;margin-top:4px}
+.hstat.hot{background:#fff;color:#111;border-color:#fff}
+.hstat.hot .k{color:#a2380c}
+.hero-art{position:relative;min-height:260px}
+.hero-art svg{position:absolute;right:0;bottom:0;width:100%;height:100%}
+.hero-badge{position:absolute;right:22px;top:22px;background:var(--brand);color:#fff;border-radius:16px;padding:12px 14px;font-family:var(--display);text-transform:uppercase;line-height:1;box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:2}
+.hero-badge b{display:block;font-size:34px}
+.hero-badge small{font-size:11px;letter-spacing:.12em}
+
+footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
+
+/* hero + plain number column on its right */
+.top-row{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;margin-bottom:18px;align-items:stretch}
+.top-row .hero{margin-bottom:0}
+.stack{display:flex;flex-direction:column;justify-content:space-between;padding:4px 0}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow .label{color:var(--ink-2);font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.srow .hint{color:var(--ink-3);font-size:12.5px;margin-top:2px}
+.srow .value{font-family:var(--display);font-size:38px;font-weight:700;line-height:1}
+.srow.alert .value{color:var(--critical)}
+
+@media (max-width:1100px){.g-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}.g-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px){
+  .g-2,.g-2e,.g-3{grid-template-columns:minmax(0,1fr)}
+  .g-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+  header.top{flex-wrap:wrap;gap:10px;padding:10px 14px}
+  .top .spacer{display:none}
+  nav.tabs{top:0;position:relative;padding:0 8px}
+  main{padding:14px}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .clock{display:none}
+  .hero{grid-template-columns:minmax(0,1fr)}
+  .top-row{grid-template-columns:minmax(0,1fr);gap:8px}
+  .hero-art{min-height:180px;margin-top:-40px}
+  .hero-copy{padding:22px}
+  h2{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="hazard"></div>
+<header class="top">
+  <div class="logo">
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="var(--brand)"/><path d="M8 23a10 10 0 0 1 20 0z" fill="#fff"/><rect x="6" y="23" width="24" height="3.5" rx="1.75" fill="#fff"/><rect x="16.5" y="11" width="3" height="7" rx="1.5" fill="var(--brand)"/></svg>
+    <div>Site<b>Safe</b><small id="siteName">Site A · Safety officer view</small></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="pills">
+    <span class="pill" title="The hub runs on the site's own Wi-Fi, no internet needed"><span class="dot"></span>Hub online</span>
+    <span class="pill" id="ntfyPill" title="Phone alerts are delivered by the local ntfy server"><span class="dot"></span>Phone alerts on</span>
+    <span class="pill" id="camPill"><span class="dot warn"></span>Cameras</span>
+    <span class="pill" id="modePill" title="Where the numbers come from">Loading…</span>
+  </div>
+  <span class="clock num" id="clock"></span>
+  <button class="btn primary" id="simulate" title="Pretend a camera just found a problem">+ Simulate alert</button>
+  <button class="icon-btn" id="theme" aria-label="Switch light or dark">◐</button>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab" role="tab" data-view="overview" aria-selected="true">Overview</button>
+  <button class="tab" role="tab" data-view="alerts">Alerts <span class="badge" id="badgeNew"></span></button>
+  <button class="tab" role="tab" data-view="cameras">Cameras <span class="badge" id="badgeCam"></span></button>
+  <button class="tab" role="tab" data-view="phone">Phone alerts</button>
+  <button class="tab" role="tab" data-view="reports">Reports</button>
+</nav>
+
+<main>
+  <!-- ============ OVERVIEW ============ -->
+  <section class="view active" id="view-overview">
+    <div class="top-row">
+    <div class="hero">
+      <div class="hero-copy">
+        <div>
+          <span class="eyebrow"><span class="live"></span>Live · Site A · <span id="heroDate"></span></span>
+          <h1>Safe site.<br><span>Every second.</span></h1>
+          <p>Cameras check helmets, vests and danger zones all day. You get the photos, you decide.</p>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-badge"><b class="num" id="hDays">0</b><small>days without<br>an accident</small></div>
+        <svg viewBox="0 0 520 320" preserveAspectRatio="xMaxYMax meet">
+          <defs>
+            <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>
+          </defs>
+          <!-- buildings under construction -->
+          <g fill="#1a0c06" opacity=".85">
+            <rect x="40" y="150" width="90" height="170"/><rect x="140" y="110" width="70" height="210"/><rect x="420" y="170" width="100" height="150"/>
+          </g>
+          <g stroke="#ff8a3d" stroke-opacity=".35" stroke-width="1">
+            <path d="M40 180h90M40 210h90M40 240h90M40 270h90M140 140h70M140 170h70M140 200h70M140 230h70M140 260h70M420 200h100M420 230h100M420 260h100"/>
+            <path d="M70 150v170M100 150v170M163 110v210M187 110v210M455 170v150M490 170v150"/>
+          </g>
+          <!-- tower crane -->
+          <g stroke="#ffb02e" stroke-width="3" fill="none">
+            <path d="M300 320V60M318 320V60"/>
+            <path d="M300 300l18-20M300 270l18-20M300 240l18-20M300 210l18-20M300 180l18-20M300 150l18-20M300 120l18-20M300 90l18-20" stroke-width="2"/>
+            <path d="M180 62H500M180 74H500" />
+            <path d="M190 74l16-12M222 74l16-12M254 74l16-12M286 74l16-12M334 74l16-12M366 74l16-12M398 74l16-12M430 74l16-12M462 74l16-12" stroke-width="2"/>
+            <path d="M309 60L309 30M309 30L200 62M309 30L480 62" stroke-width="2"/>
+            <path d="M440 74V170" stroke-width="1.5"/>
+          </g>
+          <rect x="180" y="58" width="26" height="22" fill="#ffb02e"/>
+          <rect x="296" y="76" width="26" height="20" fill="#ffb02e"/><rect x="300" y="80" width="18" height="10" fill="#2b130a"/>
+          <rect x="428" y="170" width="24" height="16" fill="#ff5a1f"/>
+          <!-- excavator -->
+          <g transform="translate(330 232)">
+            <rect x="0" y="40" width="130" height="22" rx="11" fill="#140a05"/>
+            <circle cx="16" cy="51" r="8" fill="#3a2418"/><circle cx="114" cy="51" r="8" fill="#3a2418"/>
+            <rect x="12" y="10" width="100" height="32" rx="6" fill="#ffb02e"/>
+            <rect x="62" y="-14" width="44" height="30" rx="5" fill="#ffb02e"/>
+            <rect x="70" y="-8" width="30" height="16" rx="2" fill="#2b130a"/>
+            <path d="M24 18 L-40 -36 L-74 10" stroke="#ff9a1f" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M-80 4 l-14 22 h26 z" fill="#ff9a1f"/>
+          </g>
+          <!-- safety helmet worker -->
+          <g transform="translate(262 262)">
+            <rect x="-6" y="30" width="5" height="26" fill="#140a05"/><rect x="2" y="30" width="5" height="26" fill="#140a05"/>
+            <rect x="-9" y="4" width="18" height="28" rx="4" fill="#c8ff1a"/><rect x="-9" y="16" width="18" height="3" fill="#eee"/>
+            <circle cx="0" cy="-4" r="7" fill="#c99a76"/><path d="M-9 -5a9 9 0 0 1 18 0l2 2h-22z" fill="#fff"/>
+          </g>
+          <rect x="0" y="300" width="520" height="20" fill="#140a05"/>
+          <rect width="520" height="320" fill="url(#hg)"/>
+        </svg>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="srow"><div><div class="label">Alerts today</div><div class="hint" id="kTodayHint"></div></div><div class="value num" id="kToday">0</div></div>
+      <div class="srow" id="kNewCard"><div><div class="label">Not checked yet</div><div class="hint" id="kNewHint"></div></div><div class="value num" id="kNew">0</div></div>
+      <div class="srow" id="kUrgCard"><div><div class="label">Urgent, waiting</div><div class="hint">No helmet or near a machine</div></div><div class="value num" id="kUrgent">0</div></div>
+      <div class="srow"><div><div class="label">False alarms, 7 days</div><div class="hint" id="kFalseHint"></div></div><div class="value num" id="kFalse">0%</div></div>
+      <div class="srow" id="kCamCard"><div><div class="label">Cameras working</div><div class="hint" id="kCamsHint"></div></div><div class="value num" id="kCams">0</div></div>
+    </div>
+    </div>
+
+    <div class="banner" id="overdueBanner">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22z" fill="var(--critical)"/><rect x="11" y="9" width="2" height="6" fill="#fff"/><rect x="11" y="17" width="2" height="2" fill="#fff"/></svg>
+      <span class="grow" id="overdueText"></span>
+      <button class="btn danger" id="overdueGo">Check them now</button>
+    </div>
+
+
+    <div class="grid g-2 mt">
+      <div class="card">
+        <div class="card-head"><div><h3>Latest alerts</h3><p>Newest first. Tap one to see the photos and decide.</p></div><button class="linkish" data-goto="alerts">See all →</button></div>
+        <div class="alerts" id="latestList"></div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card">
+          <div class="card-head"><div><h3>Cameras</h3><p>Is every camera sending pictures?</p></div><button class="linkish" data-goto="cameras">Details →</button></div>
+          <div class="mini-cams" id="miniCams"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid g-2 mt">
+      <div class="card">
+        <div class="card-head"><div><h3>Alerts per day, last 7 days</h3><p>By type of problem</p></div><button class="linkish" data-table="dayTable">Show as table</button></div>
+        <div class="legend" id="dayLegend"></div>
+        <div class="chart" id="dayChart"></div>
+        <div id="dayTable" hidden></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>Alerts by camera, last 7 days</h3><p>Where problems happen most</p></div></div>
+        <div class="chart" id="camChart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ALERTS ============ -->
+  <section class="view" id="view-alerts">
+    <h2>Alerts</h2>
+    <p class="sub">Every problem the cameras confirmed. Open one, look at the photos and video, then press Confirm or Dismiss.</p>
+    <div class="filters">
+      <div class="seg" id="statusSeg">
+        <button data-v="new" aria-pressed="true">Not checked</button>
+        <button data-v="confirmed" aria-pressed="false">Confirmed</button>
+        <button data-v="dismissed" aria-pressed="false">Dismissed</button>
+        <button data-v="" aria-pressed="false">All</button>
+      </div>
+      <select id="fType" aria-label="Type of problem"><option value="">All problems</option></select>
+      <select id="fCam" aria-label="Camera"><option value="">All cameras</option></select>
+      <select id="fSev" aria-label="Danger level"><option value="">All levels</option><option value="urgent">Urgent</option><option value="standard">Standard</option></select>
+      <select id="fDay" aria-label="Day"><option value="">Any day</option></select>
+      <span class="count" id="fCount"></span>
+    </div>
+    <div class="alerts" id="alertList"></div>
+  </section>
+
+  <!-- ============ CAMERAS ============ -->
+  <section class="view" id="view-cameras">
+    <h2>Cameras</h2>
+    <p class="sub">Each camera is a small Raspberry Pi computer. The picture shows the zones it watches.</p>
+    <div class="zone-legend" style="margin-bottom:14px">
+      <span><i class="sw" style="background:rgba(220,60,61,.45);border:1px dashed #dc3c3d"></i>Restricted zone (nobody allowed)</span>
+      <span><i class="sw" style="background:rgba(251,179,21,.35);border:1px solid #fbb315;border-radius:50%"></i>Danger zone (around a moving machine)</span>
+      <span><i class="sw" style="border:2px solid #4aa3ff"></i>Machine</span>
+    </div>
+    <div class="grid g-3" id="camGrid"></div>
+  </section>
+
+  <!-- ============ PHONE ALERTS ============ -->
+  <section class="view" id="view-phone">
+    <h2>Phone alerts</h2>
+    <p class="sub">The hub sends each alert to the officer's phone with the free <b>ntfy</b> app, over the site's own Wi-Fi.</p>
+    <div class="grid g-2">
+      <div class="grid" style="align-content:start">
+        <div class="card">
+          <div class="card-head"><div><h3>Connection</h3><p>The local ntfy server on the hub</p></div><span class="tag sent" id="ntfyState">● Connected</span></div>
+          <dl class="facts" style="margin:0">
+            <dt>Server</dt><dd><code id="ntfyServer">http://&lt;hub-ip&gt;:8080</code></dd>
+            <dt>Channel</dt><dd><code>site-alerts</code></dd>
+            <dt>Sent today</dt><dd class="num" id="ntfySent">0</dd>
+            <dt>Waiting to send</dt><dd class="num" id="ntfyWait">0</dd>
+            <dt>If it fails</dt><dd style="font-weight:500">The alert waits and the hub tries again every 10 seconds. Nothing is lost.</dd>
+          </dl>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:12px">Set up the officer's phone</h3>
+          <ol class="steps">
+            <li><div>Connect the phone to the <b>site Wi-Fi</b> (same network as the hub).</div></li>
+            <li><div>Install the free <b>ntfy</b> app from the Play Store.</div></li>
+            <li><div>In the app tap <b>+</b>, choose <b>Use another server</b> and type <code id="ntfyServer2">http://&lt;hub-ip&gt;:8080</code>.</div></li>
+            <li><div>Type the channel name <code>site-alerts</code> and tap <b>Subscribe</b>.</div></li>
+            <li><div>Done. Each alert rings the phone. Tapping it opens the alert page on this site.</div></li>
+          </ol>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h3>Message log</h3><p>Every alert the hub asked ntfy to send</p></div></div>
+          <div style="overflow-x:auto"><table class="data" id="ntfyLog"></table></div>
+        </div>
+      </div>
+      <div class="card" style="align-self:start">
+        <h3 style="margin-bottom:4px">What the officer sees</h3>
+        <p class="sub" style="font-size:13px">The phone's lock screen, live from the latest alerts.</p>
+        <div class="phone"><div class="time num" id="phoneTime"></div><div id="phoneNotifs"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ REPORTS ============ -->
+  <section class="view" id="view-reports">
+    <h2>Reports</h2>
+    <p class="sub">For the site supervisor: totals, trends and how often the system is wrong.</p>
+    <div class="filters">
+      <div class="seg" id="rangeSeg">
+        <button data-v="1" aria-pressed="false">Today</button>
+        <button data-v="7" aria-pressed="true">7 days</button>
+      </div>
+      <span class="count"></span>
+      <button class="btn" id="exportCsv">Download CSV</button>
+    </div>
+    <div class="grid g-kpi">
+      <div class="card kpi"><span class="bar"></span><div class="label">Total alerts</div><div class="value num" id="rTotal"></div></div>
+      <div class="card kpi"><span class="bar"></span><div class="label">Confirmed (real)</div><div class="value num" id="rConf"></div></div>
+      <div class="card kpi"><span class="bar"></span><div class="label">Dismissed (false alarm)</div><div class="value num" id="rDis"></div></div>
+      <div class="card kpi"><span class="bar"></span><div class="label">False alarm rate</div><div class="value num" id="rRate"></div></div>
+      <div class="card kpi"><span class="bar"></span><div class="label">Average time to check</div><div class="value num" id="rTime"></div></div>
+    </div>
+    <div class="grid g-2e mt">
+      <div class="card">
+        <div class="card-head"><div><h3>False alarm rate by problem type</h3><p>Dismissed ÷ checked. Lower is better.</p></div></div>
+        <div class="chart" id="falseChart"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>Problems by camera and type</h3><p>Count of alerts</p></div></div>
+        <div style="overflow-x:auto"><table class="data" id="crossTable"></table></div>
+      </div>
+    </div>
+    <div class="card mt">
+      <div class="card-head"><div><h3>Why alerts were dismissed</h3><p>The officer's reason. Helps the team improve the system.</p></div></div>
+      <div style="overflow-x:auto"><table class="data" id="reasonTable"></table></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>🔒 No face recognition</span><span>No worker tracking or names</span><span>Photos are for the safety officer and supervisor only</span><span>A person decides every alert</span><span>Works with no internet</span>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-label="Alert details">
+  <div class="d-head">
+    <div class="grow"><div id="dTags" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"></div><h3 id="dTitle"></h3><div class="a-meta" id="dMeta"></div></div>
+    <button class="icon-btn" id="dClose" aria-label="Close">✕</button>
+  </div>
+  <div class="d-body">
+    <div class="photos" id="dPhotos"></div>
+    <div class="clip" id="dClip"></div>
+    <dl class="facts" id="dFacts"></dl>
+    <h3 style="margin-bottom:8px">What happened</h3>
+    <ul class="timeline" id="dTimeline"></ul>
+  </div>
+  <div class="decide" id="dDecide"></div>
+</aside>
+<div class="lightbox" id="lightbox"><img alt=""></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+/* ======================================================================
+   DATA
+   LiveSource reads the hub (/api/site). SampleSource is made-up data, used
+   only when no hub answers or the address ends with ?sample=1.
+   ====================================================================== */
+const OVERDUE_MINUTES = 5;
+
+const TYPES = {
+  no_helmet:              {label:"No helmet",              sev:"urgent",   color:"var(--s1)"},
+  no_vest:                {label:"No vest",                sev:"standard", color:"var(--s2)"},
+  in_restricted_zone:     {label:"In restricted zone",     sev:"standard", color:"var(--s3)"},
+  in_machine_danger_zone: {label:"Near a moving machine",  sev:"urgent",   color:"var(--s4)"},
+};
+const TYPE_KEYS = Object.keys(TYPES);
+const REASONS = ["Worker is the machine operator","Helmet or vest is there but hidden","Not a person","Zone drawn wrong","Other"];
+
+function SampleSource() {
+  let seed = 4907;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const now = Date.now();
+  const MIN = 60e3, H = 60 * MIN, D = 24 * H;
+
+  const cameras = [
+    {id:"cam-01", name:"Main gate",          zones:["Gate road"],            machine:null,          status:"online"},
+    {id:"cam-02", name:"Excavation pit",     zones:["Pit edge"],             machine:"excavator",   status:"online"},
+    {id:"cam-03", name:"Tower crane base",   zones:["Under the load"],       machine:"mobile crane",status:"online"},
+    {id:"cam-04", name:"Scaffold, north",    zones:["Scaffold foot"],        machine:null,          status:"online"},
+    {id:"cam-05", name:"Material yard",      zones:["Rebar stack"],          machine:"wheel loader",status:"online"},
+    {id:"cam-06", name:"Loading bay",        zones:["Truck lane"],           machine:"dump truck",  status:"offline"},
+  ].map((c, i) => ({...c,
+    lastSeen: c.status === "offline" ? now - 14 * MIN : now - Math.floor(rnd() * 4000),
+    fps: c.status === "offline" ? 0 : +(4.7 + rnd() * 0.3).toFixed(1),
+    temp: c.status === "offline" ? null : Math.round(52 + rnd() * 14),
+    uptimeH: c.status === "offline" ? 0 : Math.round(20 + rnd() * 140),
+    seed: i + 1,
+  }));
+
+  const typeWeights = ["no_helmet","no_helmet","no_vest","no_vest","no_vest","in_restricted_zone","in_machine_danger_zone"];
+  const events = [];
+  let n = 1;
+  const startToday = new Date(); startToday.setHours(0,0,0,0);
+  for (let d = 6; d >= 0; d--) {
+    const dayStart = startToday.getTime() - d * D;
+    const count = d === 0 ? 9 : 7 + Math.floor(rnd() * 9);
+    for (let k = 0; k < count; k++) {
+      let t = dayStart + (7 * H) + rnd() * (10 * H);
+      if (d === 0) t = Math.min(t, now - (k + 1) * 23 * MIN);
+      const type = pick(typeWeights);
+      const cams = cameras.filter(c => type !== "in_machine_danger_zone" || c.machine);
+      const cam = pick(cams);
+      events.push(makeEvent(n++, type, cam, t));
+    }
+  }
+  events.sort((a, b) => a.time - b.time);
+  // Today's newest ones are still waiting for the officer; one is long overdue.
+  const today = events.filter(e => e.time >= startToday.getTime());
+  today.slice(-3).forEach(e => { e.status = "new"; e.decidedAt = null; e.reason = null; });
+  if (today.length >= 3) today[today.length - 1].time = now - 2 * MIN;
+  if (today.length >= 3) today[today.length - 2].time = now - 12 * MIN;
+  if (today.length >= 3) today[today.length - 3].time = now - 38 * MIN;
+  const last = today[today.length - 1];
+  if (last) last.notify = {state:"waiting", at:null, tries:3};
+  events.forEach(fixTimes);
+  events.sort((a, b) => a.time - b.time);
+
+  function makeEvent(i, type, cam, t) {
+    const r = rnd();
+    const status = r < 0.22 ? "dismissed" : "confirmed";
+    const zone = type === "in_machine_danger_zone" ? `Around ${cam.machine}` : type === "in_restricted_zone" ? cam.zones[0] : null;
+    return {
+      id: "evt-" + String(i).padStart(4, "0"), type, sev: TYPES[type].sev, camera: cam.id, time: t, zone,
+      status, reason: status === "dismissed" ? pick(REASONS) : null,
+      decidedAt: null, notify: {state:"sent", at:null, tries:1}, seed: Math.floor(rnd() * 1e6),
+    };
+  }
+  function fixTimes(e) {
+    if (e.notify.state === "sent") e.notify.at = e.time + 1500 + Math.floor((e.seed % 30) * 100);
+    if (e.status !== "new") e.decidedAt = e.time + (1 + (e.seed % 9)) * MIN;
+  }
+
+  return {
+    live: false, cameras, events,
+    camera: id => cameras.find(c => c.id === id),
+    async load() {},
+    async review(id, decision, reason) {
+      const e = events.find(x => x.id === id);
+      e.status = decision; e.reason = reason || null; e.decidedAt = Date.now();
+    },
+    undo(id) { const e = events.find(x => x.id === id); e.status = "new"; e.reason = null; e.decidedAt = null; },
+    simulate() {
+      const type = pick(TYPE_KEYS);
+      const cams = cameras.filter(c => c.status === "online" && (type !== "in_machine_danger_zone" || c.machine));
+      const cam = pick(cams);
+      const e = makeEvent(events.length + 1, type, cam, Date.now());
+      e.status = "new"; e.reason = null; e.notify = {state:"sent", at:Date.now() + 1200, tries:1};
+      events.push(e);
+      return e;
+    },
+  };
+}
+
+/* The hub stores confirmed / false_alarm, not the dismiss reason yet, so the reason is kept in this browser. */
+function LiveSource() {
+  const REASON_KEY = "site-dismiss-reasons";
+  const reasons = (() => { try { return JSON.parse(localStorage.getItem(REASON_KEY)) || {}; } catch { return {}; } })();
+  const src = {
+    live: true, cameras: [], events: [], ntfy: false,
+    camera: id => src.cameras.find(c => c.id === id),
+    async load() {
+      const r = await fetch("/api/site?days=7", {cache: "no-store"});
+      if (!r.ok) throw new Error("hub answered " + r.status);
+      const d = await r.json();
+      src.ntfy = d.ntfy_enabled;
+      src.events = d.events.filter(e => TYPES[e.type]).map(e => ({
+        id: e.id, type: e.type, sev: e.severity, camera: e.camera, zone: e.zone,
+        time: Date.parse(e.confirmed_at),
+        status: e.status === "false_alarm" ? "dismissed" : e.status,
+        reason: e.status === "false_alarm" ? (reasons[e.id] || "Not recorded") : null,
+        decidedAt: null,
+        notify: {state: e.notified ? "sent" : "waiting", at: null, tries: null},
+        photos: e.photos, clip: e.clip, clipReady: e.clip_ready, seed: 0,
+      })).sort((a, b) => a.time - b.time);
+      const seen = new Map(d.cameras.map(c => [c.id, c]));
+      src.events.forEach(e => { if (!seen.has(e.camera)) seen.set(e.camera, {id: e.camera, last_seen: null, online: false}); });
+      src.cameras = [...seen.values()].sort((a, b) => a.id.localeCompare(b.id)).map((c, i) => ({
+        id: c.id, name: c.id, zones: [], machine: null, seed: i + 1,
+        status: c.online ? "online" : "offline",
+        lastSeen: c.last_seen ? Date.parse(c.last_seen) : null,
+        fps: c.fps ?? null, temp: c.temp_c != null ? Math.round(c.temp_c) : null, source: c.source,
+      }));
+    },
+    async review(id, decision, reason) {
+      const body = new URLSearchParams({decision: decision === "dismissed" ? "false_alarm" : "confirmed"});
+      const r = await fetch(`/events/${encodeURIComponent(id)}/review`, {method: "POST", body});
+      if (!r.ok) throw new Error("review not saved");
+      if (decision === "dismissed") { reasons[id] = reason; try { localStorage.setItem(REASON_KEY, JSON.stringify(reasons)); } catch {} }
+      await src.load();
+    },
+    undo() {},
+    simulate() { return null; },
+  };
+  return src;
+}
+
+let DataSource = SampleSource();
+
+/* ======================================================================
+   HELPERS
+   ====================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtTime = t => new Date(t).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+const fmtDay = t => new Date(t).toLocaleDateString([], {weekday:"short", day:"numeric", month:"short"});
+const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`; };
+const startOfToday = () => { const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); };
+function ago(t) {
+  if (t == null) return "never";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.round(s / 60); if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
+  return fmtDay(t);
+}
+const minsWaiting = e => (Date.now() - e.time) / 60e3;
+const isOverdue = e => e.status === "new" && minsWaiting(e) >= OVERDUE_MINUTES;
+const camName = id => DataSource.camera(id)?.name ?? id;
+
+const ICON_URGENT = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11 10H1z" fill="currentColor"/></svg>';
+const ICON_STD = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--warning)"/></svg>';
+const sevTag = s => s === "urgent" ? `<span class="tag urgent">${ICON_URGENT}Urgent</span>` : `<span class="tag standard">${ICON_STD}Standard</span>`;
+const STATUS_TXT = {new:"Not checked", confirmed:"✓ Confirmed", dismissed:"✕ Dismissed"};
+const statusTag = e => {
+  if (isOverdue(e)) return `<span class="tag late">⏱ Waiting ${Math.floor(minsWaiting(e))} min</span>`;
+  return `<span class="tag ${e.status}">${STATUS_TXT[e.status]}</span>`;
+};
+
+/* Placeholder evidence pictures, drawn in the browser (the real ones come from the camera). */
+const photoCache = new Map();
+function photo(e, role) {
+  if (e.photos) return e.photos[role];
+  const key = e.id + role;
+  if (photoCache.has(key)) return photoCache.get(key);
+  const s = e.seed;
+  const shift = role === "first" ? -18 : role === "last" ? 18 : 0;
+  const px = 150 + (s % 120) + shift, py = 120 + (s % 25);
+  const machine = e.type === "in_machine_danger_zone" || (s % 3 === 0);
+  const helmet = e.type !== "no_helmet";
+  const vest = e.type !== "no_vest";
+  const sky = ["#7fa7c9","#9db8cf","#8fb0c8"][s % 3];
+  const red = "#ff3b30";
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300">
+  <rect width="480" height="300" fill="${sky}"/>
+  <rect y="150" width="480" height="150" fill="#a98f6b"/>
+  <path d="M0 150 L480 150 L480 300 L0 300Z" fill="url(#g)"/>
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b59c78"/><stop offset="1" stop-color="#8a7254"/></linearGradient></defs>
+  <rect x="20" y="70" width="70" height="80" fill="#6f7b86"/><rect x="28" y="80" width="14" height="12" fill="#cfd8df"/><rect x="50" y="80" width="14" height="12" fill="#cfd8df"/>
+  <path d="M380 150 L380 40 L384 40 L384 150Z M384 44 L470 44 L470 48 L384 48Z" fill="#e2a400"/>`;
+  if (e.type === "in_restricted_zone") svg += `<path d="M260 200 L440 190 L470 290 L240 295Z" fill="rgba(255,59,48,.25)" stroke="${red}" stroke-dasharray="8 6" stroke-width="3"/>`;
+  if (machine) {
+    const mx = e.type === "in_machine_danger_zone" ? px + 70 : 300;
+    svg += `<ellipse cx="${mx+50}" cy="230" rx="120" ry="38" fill="rgba(251,179,21,.28)" stroke="#fbb315" stroke-width="3"/>
+    <rect x="${mx}" y="170" width="100" height="50" rx="6" fill="#f2b200"/><rect x="${mx+60}" y="140" width="38" height="34" rx="4" fill="#f2b200"/><rect x="${mx+66}" y="146" width="26" height="18" fill="#2b3a46"/>
+    <path d="M${mx} 180 L${mx-40} 130 L${mx-70} 170" stroke="#d9a000" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <circle cx="${mx+20}" cy="222" r="12" fill="#222"/><circle cx="${mx+80}" cy="222" r="12" fill="#222"/>`;
+  }
+  svg += `<g transform="translate(${px},${py})">
+    <rect x="-9" y="62" width="8" height="34" fill="#2e3b4b"/><rect x="2" y="62" width="8" height="34" fill="#2e3b4b"/>
+    <rect x="-13" y="22" width="27" height="42" rx="6" fill="${vest ? "#c8ff1a" : "#5b6b7c"}"/>
+    ${vest ? '<rect x="-13" y="38" width="27" height="4" fill="#d9d9d9"/>' : ""}
+    <circle cx="0" cy="10" r="10" fill="#c99a76"/>
+    ${helmet ? '<path d="M-12 8 A12 12 0 0 1 12 8 L14 10 L-14 10Z" fill="#ffd200"/>' : '<path d="M-10 4 A10 10 0 0 1 10 4" fill="#2a1f19"/>'}
+  </g>
+  <rect x="${px-26}" y="${py-14}" width="52" height="120" fill="none" stroke="${red}" stroke-width="4" rx="3"/>
+  <rect x="${px-26}" y="${py-36}" width="${TYPES[e.type].label.length*8+16}" height="22" fill="${red}"/>
+  <text x="${px-18}" y="${py-20}" font-family="Arial" font-size="14" font-weight="700" fill="#fff">${TYPES[e.type].label.toUpperCase()}</text>
+  <text x="10" y="290" font-family="monospace" font-size="13" fill="#fff" opacity=".85">${e.camera.toUpperCase()}  ${new Date(e.time + (role === "first" ? -3000 : role === "last" ? 4000 : 0)).toLocaleTimeString()}</text>
+  </svg>`;
+  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  photoCache.set(key, url);
+  return url;
+}
+
+function toast(title, body) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `<b>${esc(title)}</b>${esc(body)}`;
+  $("#toasts").appendChild(t);
+  setTimeout(() => t.remove(), 4200);
+}
+
+/* ======================================================================
+   RENDER: alert rows
+   ====================================================================== */
+function alertRow(e, fresh) {
+  const cls = ["alert-row", isOverdue(e) ? "overdue" : "", fresh ? "fresh" : ""].join(" ");
+  return `<button class="${cls}" data-open="${e.id}">
+    <img class="thumb" alt="" src="${photo(e, "clearest")}">
+    <div style="min-width:0"><div class="a-title">${esc(TYPES[e.type].label)} ${sevTag(e.sev)}</div>
+    <div class="a-meta">${esc(camName(e.camera))}${e.zone ? " · " + esc(e.zone) : ""} · ${fmtTime(e.time)}</div></div>
+    <div class="a-right">${statusTag(e)}<span class="a-meta">${ago(e.time)}</span></div>
+  </button>`;
+}
+
+/* ======================================================================
+   CHARTS (plain SVG, no outside libraries so it works offline)
+   ====================================================================== */
+function niceMax(v) { const steps = [1, 2, 5, 10, 20, 25, 50, 100]; const step = steps.find(s => s * 4 >= v) ?? Math.ceil(v / 400) * 100; return step * 4; }
+function topRounded(x, y, w, h, r) {
+  r = Math.min(r, h, w / 2);
+  return `M${x},${y+h} V${y+r} Q${x},${y} ${x+r},${y} H${x+w-r} Q${x+w},${y} ${x+w},${y+r} V${y+h} Z`;
+}
+function rightRounded(x, y, w, h, r) {
+  r = Math.min(r, w, h / 2);
+  return `M${x},${y} H${x+w-r} Q${x+w},${y} ${x+w},${y+r} V${y+h-r} Q${x+w},${y+h} ${x+w-r},${y+h} H${x} Z`;
+}
+function attachTooltip(host, svg, getHtml) {
+  let tip = host.querySelector(".tooltip");
+  if (!tip) { tip = document.createElement("div"); tip.className = "tooltip"; host.appendChild(tip); }
+  svg.querySelectorAll("[data-tip]").forEach(el => {
+    el.addEventListener("mousemove", ev => {
+      tip.innerHTML = getHtml(el.dataset.tip);
+      const hb = host.getBoundingClientRect();
+      let x = ev.clientX - hb.left + 14, y = ev.clientY - hb.top - 10;
+      if (x + tip.offsetWidth > hb.width) x = ev.clientX - hb.left - tip.offsetWidth - 14;
+      tip.style.left = x + "px"; tip.style.top = Math.max(0, y) + "px";
+      tip.classList.add("show");
+    });
+    el.addEventListener("mouseleave", () => tip.classList.remove("show"));
+  });
+}
+
+function renderDayChart() {
+  const days = [];
+  for (let d = 6; d >= 0; d--) days.push(startOfToday() - d * 864e5);
+  const data = days.map(t => {
+    const k = dayKey(t);
+    const row = {t};
+    TYPE_KEYS.forEach(ty => row[ty] = 0);
+    DataSource.events.forEach(e => { if (dayKey(e.time) === k) row[e.type]++; });
+    row.total = TYPE_KEYS.reduce((a, ty) => a + row[ty], 0);
+    return row;
+  });
+  $("#dayLegend").innerHTML = TYPE_KEYS.map(ty => `<span><i style="background:${TYPES[ty].color}"></i>${TYPES[ty].label}</span>`).join("");
+  const W = 640, H = 260, L = 34, R = 8, T = 10, B = 28;
+  const max = niceMax(Math.max(...data.map(d => d.total)));
+  const pw = W - L - R, ph = H - T - B, bw = pw / data.length, barW = Math.min(46, bw * 0.56);
+  const y = v => T + ph - v / max * ph;
+  let g = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = max / 4 * i, yy = y(v);
+    g += `<line class="gridline" x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  let bars = "";
+  data.forEach((d, i) => {
+    const x = L + i * bw + (bw - barW) / 2;
+    let acc = 0;
+    const segs = TYPE_KEYS.filter(ty => d[ty] > 0);
+    let col = `<g class="col">`;
+    col += `<rect class="hover-band" x="${L + i*bw}" y="${T}" width="${bw}" height="${ph}"/>`;
+    segs.forEach((ty, j) => {
+      const y0 = y(acc), y1 = y(acc + d[ty]);
+      const gap = j < segs.length - 1 ? 2 : 0;
+      const h = Math.max(0, y0 - y1 - (j > 0 ? 2 : 0));
+      const top = y1;
+      col += j === segs.length - 1
+        ? `<path d="${topRounded(x, top, barW, h, 4)}" fill="${TYPES[ty].color}"/>`
+        : `<rect x="${x}" y="${top}" width="${barW}" height="${h}" fill="${TYPES[ty].color}"/>`;
+      acc += d[ty];
+      void gap;
+    });
+    col += `<text x="${x + barW/2}" y="${y(d.total) - 6}" text-anchor="middle" style="fill:var(--ink);font-size:12px;font-weight:600">${d.total}</text>`;
+    col += `<rect class="hit" data-tip="${i}" x="${L + i*bw}" y="${T}" width="${bw}" height="${ph}"/></g>`;
+    bars += col;
+    g += `<text x="${L + i*bw + bw/2}" y="${H-8}" text-anchor="middle">${i === data.length - 1 ? "Today" : new Date(d.t).toLocaleDateString([], {weekday:"short"})}</text>`;
+  });
+  const host = $("#dayChart");
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Alerts per day for the last 7 days, stacked by type"><g class="axis">${g}</g>${bars}<line class="baseline" x1="${L}" x2="${W-R}" y1="${T+ph}" y2="${T+ph}"/></svg>`;
+  attachTooltip(host, host.querySelector("svg"), i => {
+    const d = data[+i];
+    return `<b>${fmtDay(d.t)}</b>` + TYPE_KEYS.map(ty => `<div class="r"><span><i style="background:${TYPES[ty].color}"></i>${TYPES[ty].label}</span><span>${d[ty]}</span></div>`).join("") +
+      `<div class="r" style="border-top:1px solid var(--line);margin-top:4px;padding-top:4px"><span>Total</span><span>${d.total}</span></div>`;
+  });
+  $("#dayTable").innerHTML = `<table class="data"><tr><th>Day</th>${TYPE_KEYS.map(ty => `<th class="n">${TYPES[ty].label}</th>`).join("")}<th class="n">Total</th></tr>` +
+    data.map(d => `<tr><td>${fmtDay(d.t)}</td>${TYPE_KEYS.map(ty => `<td class="n">${d[ty]}</td>`).join("")}<td class="n"><b>${d.total}</b></td></tr>`).join("") + `</table>`;
+}
+
+function hBarChart(host, rows, opts) {
+  const W = 520, rowH = 34, L = opts.labelW || 150, R = 56, T = 4;
+  const H = T + rows.length * rowH + 4;
+  const max = opts.max ?? Math.max(1, ...rows.map(r => r.value));
+  let s = "";
+  rows.forEach((r, i) => {
+    const yy = T + i * rowH, bh = 16, by = yy + (rowH - bh) / 2;
+    const w = Math.max(r.value > 0 ? 3 : 0, (W - L - R) * r.value / max);
+    s += `<g class="col"><rect class="hover-band" x="0" y="${yy}" width="${W}" height="${rowH}"/>
+      <text x="${L-10}" y="${by+12}" text-anchor="end" style="fill:var(--ink-2);font-size:12.5px">${esc(r.label)}</text>
+      <rect x="${L}" y="${by}" width="${W-L-R}" height="${bh}" rx="4" fill="var(--surface-2)"/>
+      ${w > 0 ? `<path d="${rightRounded(L, by, w, bh, 4)}" fill="${opts.color || "var(--s1)"}"/>` : ""}
+      <text x="${L + w + 8}" y="${by+12}" style="fill:var(--ink);font-size:12.5px;font-weight:600">${opts.fmt ? opts.fmt(r.value) : r.value}</text>
+      <rect class="hit" data-tip="${i}" x="0" y="${yy}" width="${W}" height="${rowH}"/></g>`;
+  });
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.aria)}">${s}<line class="baseline" x1="${L}" x2="${L}" y1="${T}" y2="${H-4}"/></svg>`;
+  attachTooltip(host, host.querySelector("svg"), i => `<b>${esc(rows[+i].label)}</b>${rows[+i].tip}`);
+}
+
+function renderCamChart() {
+  const since = startOfToday() - 6 * 864e5;
+  const rows = DataSource.cameras.map(c => {
+    const evs = DataSource.events.filter(e => e.camera === c.id && e.time >= since);
+    return {label:c.name, value:evs.length,
+      tip: TYPE_KEYS.map(ty => `<div class="r"><span>${TYPES[ty].label}</span><span>${evs.filter(e => e.type === ty).length}</span></div>`).join("")};
+  }).sort((a, b) => b.value - a.value);
+  hBarChart($("#camChart"), rows, {aria:"Alerts by camera over the last 7 days"});
+}
+
+/* ======================================================================
+   RENDER: overview
+   ====================================================================== */
+function renderOverview() {
+  const ev = DataSource.events, t0 = startOfToday();
+  const today = ev.filter(e => e.time >= t0);
+  const waiting = ev.filter(e => e.status === "new");
+  const urgent = waiting.filter(e => e.sev === "urgent");
+  const week = ev.filter(e => e.time >= t0 - 6 * 864e5 && e.status !== "new");
+  const dis = week.filter(e => e.status === "dismissed").length;
+  const cams = DataSource.cameras, on = cams.filter(c => c.status === "online").length;
+  const overdue = waiting.filter(isOverdue);
+
+  $("#kToday").textContent = today.length;
+  $("#kTodayHint").textContent = `${today.filter(e => e.sev === "urgent").length} urgent · ${today.filter(e => e.sev === "standard").length} standard`;
+  $("#kNew").textContent = waiting.length;
+  $("#kNewHint").textContent = overdue.length ? `${overdue.length} waiting over ${OVERDUE_MINUTES} min` : "All recent";
+  $("#kNewCard").classList.toggle("alert", overdue.length > 0);
+  $("#kUrgent").textContent = urgent.length;
+  $("#kUrgCard").classList.toggle("alert", urgent.length > 0);
+  $("#kFalse").textContent = week.length ? Math.round(dis / week.length * 100) + "%" : "–";
+  $("#kFalseHint").textContent = `${dis} of ${week.length} checked alerts`;
+  $("#kCams").textContent = `${on} / ${cams.length}`;
+  $("#kCamsHint").textContent = on < cams.length ? `${cams.length - on} not sending pictures` : "All sending pictures";
+  $("#kCamCard").classList.toggle("alert", on < cams.length);
+
+  $("#hDays").textContent = 42;
+  $("#heroDate").textContent = new Date().toLocaleDateString([], {weekday:"long", day:"numeric", month:"long"});
+
+  $("#overdueBanner").classList.toggle("show", overdue.length > 0);
+  $("#overdueText").textContent = `${overdue.length} alert${overdue.length > 1 ? "s have" : " has"} not been checked for more than ${OVERDUE_MINUTES} minutes. The officer may not have seen ${overdue.length > 1 ? "them" : "it"}.`;
+
+  const latest = [...ev].sort((a, b) => b.time - a.time).slice(0, 6);
+  $("#latestList").innerHTML = latest.length ? latest.map(e => alertRow(e, e._fresh)).join("")
+    : `<div class="empty">No alerts yet. When a camera confirms a problem it appears here within 10 seconds.</div>`;
+
+  $("#miniCams").innerHTML = cams.map(c => {
+    const off = c.status !== "online";
+    return `<div class="mini-cam"><span class="dot ${off ? "bad" : ""}"></span><div class="grow"><div class="n">${esc(c.name)}</div>
+      <div class="m">${off ? (c.lastSeen ? `No report since ${ago(c.lastSeen)}` : "Has not reported yet") : `${c.fps ?? "–"} frames/s · ${c.temp != null ? c.temp + "°C" : "temp –"}${c.source ? " · " + esc(c.source) : ""}`}</div></div>
+      <span class="tag ${off ? "urgent" : "sent"}">${off ? "Offline" : "OK"}</span></div>`;
+  }).join("");
+
+  renderDayChart();
+  renderCamChart();
+}
+
+/* ======================================================================
+   RENDER: alerts tab
+   ====================================================================== */
+const filters = {status:"new", type:"", cam:"", sev:"", day:""};
+function renderAlerts() {
+  let list = [...DataSource.events].sort((a, b) => b.time - a.time);
+  if (filters.status) list = list.filter(e => e.status === filters.status);
+  if (filters.type) list = list.filter(e => e.type === filters.type);
+  if (filters.cam) list = list.filter(e => e.camera === filters.cam);
+  if (filters.sev) list = list.filter(e => e.sev === filters.sev);
+  if (filters.day) list = list.filter(e => dayKey(e.time) === filters.day);
+  if (filters.status === "new") list.sort((a, b) => (b.sev === "urgent") - (a.sev === "urgent") || a.time - b.time);
+  $("#fCount").textContent = `${list.length} alert${list.length === 1 ? "" : "s"}`;
+  $("#alertList").innerHTML = list.length ? list.map(e => alertRow(e, e._fresh)).join("")
+    : `<div class="card empty">${filters.status === "new" ? "Nothing waiting. Every alert has been checked. 👍" : "No alerts match these filters."}</div>`;
+}
+function fillCameraFilter() {
+  const sel = $("#fCam"), keep = sel.value;
+  sel.innerHTML = `<option value="">All cameras</option>` + DataSource.cameras.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+  sel.value = DataSource.camera(keep) ? keep : "";
+  filters.cam = sel.value;
+}
+function initFilters() {
+  $("#fType").insertAdjacentHTML("beforeend", TYPE_KEYS.map(k => `<option value="${k}">${TYPES[k].label}</option>`).join(""));
+  for (let d = 0; d < 7; d++) { const t = startOfToday() - d * 864e5; $("#fDay").insertAdjacentHTML("beforeend", `<option value="${dayKey(t)}">${d === 0 ? "Today" : fmtDay(t)}</option>`); }
+  $("#statusSeg").addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    filters.status = b.dataset.v;
+    $("#statusSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    renderAlerts();
+  });
+  [["#fType","type"],["#fCam","cam"],["#fSev","sev"],["#fDay","day"]].forEach(([s, k]) => $(s).addEventListener("change", ev => { filters[k] = ev.target.value; renderAlerts(); }));
+}
+
+/* ======================================================================
+   RENDER: cameras tab
+   ====================================================================== */
+function camView(c) {
+  const s = c.seed;
+  let svg = `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" aria-label="Zones seen by ${esc(c.name)}">
+    <rect width="320" height="180" fill="#3d4b5a"/><rect y="70" width="320" height="110" fill="#6e5d48"/>`;
+  for (let i = 0; i < 7; i++) svg += `<line x1="${160 + (i - 3) * 20}" y1="70" x2="${160 + (i - 3) * 90}" y2="180" stroke="rgba(255,255,255,.08)"/>`;
+  for (let i = 1; i < 5; i++) svg += `<line x1="0" x2="320" y1="${70 + i * i * 7}" y2="${70 + i * i * 7}" stroke="rgba(255,255,255,.08)"/>`;
+  const zx = 30 + (s * 37) % 120;
+  if (c.zones.length) svg += `<path d="M${zx} 100 L${zx+90} 96 L${zx+120} 170 L${zx-20} 172Z" fill="rgba(220,60,61,.30)" stroke="#dc3c3d" stroke-dasharray="6 4" stroke-width="2"/>
+    <text x="${zx+4}" y="114" font-size="10" font-family="Arial" font-weight="700" fill="#fff">${esc(c.zones[0].toUpperCase())}</text>`;
+  if (c.machine) {
+    const mx = 190 - (s * 23) % 60;
+    svg += `<ellipse cx="${mx+30}" cy="140" rx="70" ry="22" fill="rgba(251,179,21,.25)" stroke="#fbb315" stroke-width="2"/>
+      <rect x="${mx}" y="112" width="60" height="30" fill="none" stroke="#4aa3ff" stroke-width="2"/>
+      <rect x="${mx}" y="100" width="${c.machine.length*6+10}" height="12" fill="#4aa3ff"/>
+      <text x="${mx+4}" y="109" font-size="9" font-family="Arial" font-weight="700" fill="#fff">${esc(c.machine.toUpperCase())}</text>`;
+  }
+  svg += `<text x="8" y="14" font-size="10" font-family="monospace" fill="#fff" opacity=".8">${c.id.toUpperCase()}</text>`;
+  if (c.status === "online") svg += `<circle cx="306" cy="11" r="4" fill="#ff3b30"><animate attributeName="opacity" values="1;.2;1" dur="1.6s" repeatCount="indefinite"/></circle><text x="276" y="14" font-size="10" font-family="Arial" font-weight="700" fill="#fff">LIVE</text>`;
+  return svg + "</svg>";
+}
+function renderCameras() {
+  const t0 = startOfToday();
+  $("#camGrid").innerHTML = DataSource.cameras.map(c => {
+    const off = c.status !== "online";
+    const n = DataSource.events.filter(e => e.camera === c.id && e.time >= t0).length;
+    return `<div class="card cam">
+      <div class="cam-head"><div><div class="cam-name">${esc(c.name)}</div><div class="cam-id">${esc(c.id)}${c.zones.length ? " · watches: " + esc(c.zones.join(", ")) : ""}${c.machine ? " + " + esc(c.machine) : ""}${c.source ? " · input: " + esc(c.source) : ""}</div></div>
+      <span class="tag ${off ? "urgent" : "sent"}">${off ? ICON_URGENT + "Offline" : "● Working"}</span></div>
+      <div class="cam-view ${off ? "off" : ""}">${camView(c)}</div>
+      ${off ? `<div class="decided" style="background:var(--critical-bg)">${c.lastSeen ? `No report for ${Math.round((Date.now() - c.lastSeen) / 60e3)} minutes.` : "Has not reported yet."} Check power and Wi-Fi.</div>` : ""}
+      <div class="stats">
+        <div class="stat"><div class="k">Last picture</div><div class="v">${ago(c.lastSeen)}</div></div>
+        <div class="stat"><div class="k">Speed</div><div class="v num">${off || c.fps == null ? "–" : c.fps + " fps"}</div></div>
+        <div class="stat"><div class="k">Temperature</div><div class="v num">${off || c.temp == null ? "–" : c.temp + "°C"}</div></div>
+        <div class="stat"><div class="k">Alerts today</div><div class="v num">${n}</div></div>
+      </div></div>`;
+  }).join("");
+}
+
+/* ======================================================================
+   RENDER: phone alerts tab
+   ====================================================================== */
+function renderPhone() {
+  const ev = [...DataSource.events].sort((a, b) => b.time - a.time);
+  const t0 = startOfToday();
+  const waiting = ev.filter(e => e.notify.state === "waiting");
+  $("#ntfySent").textContent = ev.filter(e => e.time >= t0 && e.notify.state === "sent").length;
+  $("#ntfyWait").textContent = waiting.length;
+  $("#ntfyState").className = "tag " + (waiting.length ? "waiting" : "sent");
+  $("#ntfyState").textContent = waiting.length ? "● Retrying" : "● Connected";
+  const off = DataSource.live && !DataSource.ntfy;
+  const pill = $("#ntfyPill .dot"); pill.className = "dot" + (off ? " bad" : waiting.length ? " warn" : "");
+  $("#ntfyPill").lastChild.textContent = off ? "Phone alerts off" : waiting.length ? `Phone alerts: ${waiting.length} waiting` : "Phone alerts on";
+  if (off) { $("#ntfyState").className = "tag urgent"; $("#ntfyState").textContent = "● Off on this hub"; }
+  const host = location.host && location.protocol.startsWith("http") ? `http://${location.hostname}:8080` : "http://<hub-ip>:8080";
+  $("#ntfyServer").textContent = host; $("#ntfyServer2").textContent = host;
+
+  $("#ntfyLog").innerHTML = `<tr><th>Time</th><th>Alert</th><th>Camera</th><th>Delivery</th><th></th></tr>` +
+    ev.slice(0, 12).map(e => `<tr><td class="num">${fmtTime(e.time)}</td><td>${esc(TYPES[e.type].label)}</td><td>${esc(camName(e.camera))}</td>
+      <td>${e.notify.state === "sent" ? `<span class="tag sent">✓ Sent${e.notify.at ? " " + fmtTime(e.notify.at) : ""}</span>` : `<span class="tag waiting">⏳ Waiting${e.notify.tries ? " · try " + e.notify.tries : ""}</span>`}</td>
+      <td><button class="linkish" data-open="${e.id}">Open</button></td></tr>`).join("");
+
+  $("#phoneTime").textContent = new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  $("#phoneNotifs").innerHTML = ev.filter(e => e.notify.state === "sent").slice(0, 4).map(e => `<div class="notif">
+    <div class="app"><span>ntfy · site-alerts</span><span>${ago(e.notify.at ?? e.time)}</span></div>
+    <b>${e.sev === "urgent" ? "⚠️ URGENT: " : ""}${esc(TYPES[e.type].label)}</b>${esc(camName(e.camera))}${e.zone ? " · " + esc(e.zone) : ""}
+    <div class="tap">Tap to see photos and video</div></div>`).join("");
+}
+
+/* ======================================================================
+   RENDER: reports tab
+   ====================================================================== */
+let range = 7;
+function rangeEvents() { const since = startOfToday() - (range - 1) * 864e5; return DataSource.events.filter(e => e.time >= since); }
+function renderReports() {
+  const ev = rangeEvents();
+  const checked = ev.filter(e => e.status !== "new");
+  const conf = checked.filter(e => e.status === "confirmed").length, dis = checked.length - conf;
+  const timed = checked.filter(e => e.decidedAt);
+  const avg = timed.length ? timed.reduce((a, e) => a + (e.decidedAt - e.time), 0) / timed.length / 60e3 : 0;
+  $("#rTotal").textContent = ev.length;
+  $("#rConf").textContent = conf;
+  $("#rDis").textContent = dis;
+  $("#rRate").textContent = checked.length ? Math.round(dis / checked.length * 100) + "%" : "–";
+  $("#rTime").textContent = timed.length ? avg.toFixed(1) + " min" : "–";
+
+  const rows = TYPE_KEYS.map(ty => {
+    const c = checked.filter(e => e.type === ty), d = c.filter(e => e.status === "dismissed").length;
+    return {label:TYPES[ty].label, value: c.length ? d / c.length * 100 : 0, tip:`<div class="r"><span>Dismissed</span><span>${d}</span></div><div class="r"><span>Checked</span><span>${c.length}</span></div>`};
+  });
+  hBarChart($("#falseChart"), rows, {aria:"False alarm rate by problem type", max:100, fmt:v => Math.round(v) + "%", labelW:160});
+
+  $("#crossTable").innerHTML = `<tr><th>Camera</th>${TYPE_KEYS.map(ty => `<th class="n">${TYPES[ty].label}</th>`).join("")}<th class="n">Total</th></tr>` +
+    DataSource.cameras.map(c => {
+      const ce = ev.filter(e => e.camera === c.id);
+      return `<tr><td>${esc(c.name)}</td>${TYPE_KEYS.map(ty => `<td class="n">${ce.filter(e => e.type === ty).length}</td>`).join("")}<td class="n"><b>${ce.length}</b></td></tr>`;
+    }).join("");
+
+  const disEv = checked.filter(e => e.status === "dismissed");
+  $("#reasonTable").innerHTML = `<tr><th>Reason</th><th class="n">Times</th><th class="n">Share</th></tr>` +
+    REASONS.map(r => { const n = disEv.filter(e => e.reason === r).length; return `<tr><td>${esc(r)}</td><td class="n">${n}</td><td class="n">${disEv.length ? Math.round(n / disEv.length * 100) : 0}%</td></tr>`; }).join("");
+}
+function exportCsv() {
+  const head = ["id","time","camera","problem","level","zone","status","dismiss_reason","phone_alert","checked_at"];
+  const rows = rangeEvents().map(e => [e.id, new Date(e.time).toISOString(), camName(e.camera), TYPES[e.type].label, e.sev, e.zone || "", e.status, e.reason || "", e.notify.state, e.decidedAt ? new Date(e.decidedAt).toISOString() : ""]);
+  const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+  a.download = `site-safety-report-${range}d.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ======================================================================
+   DRAWER: one alert
+   ====================================================================== */
+let openId = null;
+function openAlert(id) {
+  const e = DataSource.events.find(x => x.id === id);
+  if (!e) return;
+  openId = id;
+  $("#dTags").innerHTML = sevTag(e.sev) + statusTag(e);
+  $("#dTitle").textContent = TYPES[e.type].label;
+  $("#dMeta").textContent = `${camName(e.camera)} · ${fmtDay(e.time)}, ${new Date(e.time).toLocaleTimeString()}`;
+  $("#dPhotos").innerHTML = [["first","First seen"],["clearest","Clearest"],["last","Last seen"]].map(([r, l]) =>
+    `<div class="photo"><figure><img alt="${l}" src="${photo(e, r)}"><figcaption>${l}</figcaption></figure></div>`).join("");
+  if (e.clip) $("#dClip").innerHTML = e.clipReady
+    ? `<video controls preload="metadata" src="${esc(e.clip)}" style="width:100%;display:block"></video>`
+    : `<div class="empty">The video is still uploading from the camera. It appears here automatically.</div>`;
+  else $("#dClip").innerHTML = `<img alt="" src="${photo(e, "clearest")}"><div class="play"><span><svg width="22" height="22" viewBox="0 0 22 22"><path d="M6 3 19 11 6 19z" fill="#fff"/></svg></span></div><div class="cap">Short video · 8 seconds (sample: the real clip comes from the camera)</div>`;
+  $("#dFacts").innerHTML = `<dt>Problem</dt><dd>${esc(TYPES[e.type].label)}</dd>
+    <dt>Danger level</dt><dd>${e.sev === "urgent" ? "Urgent" : "Standard"}</dd>
+    <dt>Camera</dt><dd>${esc(camName(e.camera))} (${e.camera})</dd>
+    <dt>Zone</dt><dd>${esc(e.zone || "–")}</dd>
+    <dt>Alert number</dt><dd class="num">${e.id}</dd>`;
+  const steps = [
+    {t:"Camera confirmed the problem", s:"Seen in 4 of the last 5 checks", at:e.time, st:"done"},
+    {t:"Photos and video sent to the hub", s:"Over the site Wi-Fi", at:e.time + 900, st:"done"},
+    e.notify.state === "sent"
+      ? {t:"Phone alert sent (ntfy)", s:"Channel site-alerts", at:e.notify.at, st:"done"}
+      : {t:"Phone alert waiting", s: DataSource.live && !DataSource.ntfy ? "Phone alerts are switched off on this hub" : "ntfy did not answer yet. The hub tries again every 10 seconds", at:null, st:"wait"},
+    e.status === "new"
+      ? {t:"Waiting for the officer", s: isOverdue(e) ? `Not checked for ${Math.floor(minsWaiting(e))} minutes` : "Not checked yet", at:null, st: isOverdue(e) ? "wait" : "todo"}
+      : {t: e.status === "confirmed" ? "Officer confirmed: real problem" : "Officer dismissed: false alarm", s: e.reason || "", at:e.decidedAt, st:"done"},
+  ];
+  $("#dTimeline").innerHTML = steps.map(s => `<li><span class="tdot ${s.st === "wait" ? "wait" : s.st === "todo" ? "todo" : ""}"></span>
+    <div><div style="font-weight:600">${esc(s.t)}</div><div class="tt">${s.at ? new Date(s.at).toLocaleTimeString() + " · " : ""}${esc(s.s)}</div></div></li>`).join("");
+  renderDecide(e);
+  $("#drawer").classList.add("show"); $("#scrim").classList.add("show");
+  $("#drawer").setAttribute("aria-hidden", "false");
+}
+function renderDecide(e) {
+  if (e.status === "new") {
+    $("#dDecide").innerHTML = `<div style="font-weight:600">Is this a real problem?</div>
+      <div class="row"><button class="btn ok" id="bConfirm">✓ Confirm, real problem</button><button class="btn" id="bDismiss">✕ Dismiss, false alarm</button></div>
+      <select id="bReason" hidden aria-label="Why is it a false alarm?"><option value="">Why is it a false alarm? (choose)</option>${REASONS.map(r => `<option>${esc(r)}</option>`).join("")}</select>`;
+    $("#bConfirm").onclick = () => decide(e.id, "confirmed");
+    $("#bDismiss").onclick = () => {
+      const sel = $("#bReason");
+      if (sel.hidden) { sel.hidden = false; sel.focus(); $("#bDismiss").textContent = "Save dismiss"; return; }
+      decide(e.id, "dismissed", sel.value || "Other");
+    };
+  } else {
+    $("#dDecide").innerHTML = `<div class="decided"><span>${e.status === "confirmed" ? "✓ Confirmed as a real problem" : "✕ Dismissed: " + esc(e.reason)}${e.decidedAt ? " · " + fmtTime(e.decidedAt) : ""}</span>${DataSource.live ? "" : '<button class="linkish" id="bUndo">Undo</button>'}</div>`;
+    if (!DataSource.live) $("#bUndo").onclick = () => { DataSource.undo(e.id); renderAll(); openAlert(e.id); };
+  }
+}
+async function decide(id, decision, reason) {
+  try { await DataSource.review(id, decision, reason); }
+  catch { toast("Not saved", " Could not reach the hub. Check the Wi-Fi and try again."); return; }
+  toast(decision === "confirmed" ? "Confirmed" : "Dismissed", decision === "confirmed" ? " Saved as a real problem." : ` Saved as a false alarm (${reason}).`);
+  renderAll();
+  openAlert(id);
+}
+function closeDrawer() {
+  openId = null;
+  $("#drawer").classList.remove("show"); $("#scrim").classList.remove("show");
+  $("#drawer").setAttribute("aria-hidden", "true");
+}
+
+/* ======================================================================
+   WIRING
+   ====================================================================== */
+function renderBadges() {
+  const n = DataSource.events.filter(e => e.status === "new").length;
+  $("#badgeNew").textContent = n || "";
+  const off = DataSource.cameras.filter(c => c.status !== "online").length;
+  $("#badgeCam").textContent = off || "";
+  const on = DataSource.cameras.length - off;
+  $("#camPill").innerHTML = `<span class="dot ${off ? "bad" : ""}"></span>${on}/${DataSource.cameras.length} cameras`;
+  document.title = (n ? `(${n}) ` : "") + "Site Safety Dashboard";
+}
+function renderAll() {
+  renderBadges(); renderOverview(); renderAlerts(); renderCameras(); renderPhone(); renderReports();
+  DataSource.events.forEach(e => delete e._fresh);
+}
+function showView(v) {
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.view === v));
+  document.querySelectorAll("section.view").forEach(s => s.classList.toggle("active", s.id === "view-" + v));
+  window.scrollTo({top:0});
+}
+document.addEventListener("click", ev => {
+  const o = ev.target.closest("[data-open]"); if (o) { openAlert(o.dataset.open); return; }
+  const g = ev.target.closest("[data-goto]"); if (g) { showView(g.dataset.goto); return; }
+  const tb = ev.target.closest("[data-table]");
+  if (tb) { const t = document.getElementById(tb.dataset.table); t.hidden = !t.hidden; tb.textContent = t.hidden ? "Show as table" : "Hide table"; return; }
+  const tab = ev.target.closest(".tab"); if (tab) showView(tab.dataset.view);
+  const img = ev.target.closest(".photo img"); if (img) { $("#lightbox img").src = img.src; $("#lightbox").classList.add("show"); }
+});
+$("#lightbox").addEventListener("click", () => $("#lightbox").classList.remove("show"));
+$("#scrim").addEventListener("click", closeDrawer);
+$("#dClose").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") { $("#lightbox").classList.remove("show"); closeDrawer(); } });
+$("#overdueGo").addEventListener("click", () => {
+  filters.status = "new";
+  $("#statusSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === "new"));
+  renderAlerts(); showView("alerts");
+});
+$("#simulate").addEventListener("click", () => {
+  const e = DataSource.simulate();
+  e._fresh = true;
+  renderAll();
+  toast(`📱 Phone alert sent: ${TYPES[e.type].label}`, ` ${camName(e.camera)} · via ntfy to the officer's phone`);
+});
+$("#rangeSeg").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  range = +b.dataset.v;
+  $("#rangeSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  renderReports();
+});
+$("#exportCsv").addEventListener("click", exportCsv);
+$("#theme").addEventListener("click", () => {
+  const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("site-theme", r.dataset.theme); } catch {}
+});
+try { const t = localStorage.getItem("site-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+
+function tick() {
+  $("#clock").textContent = new Date().toLocaleString([], {weekday:"short", hour:"2-digit", minute:"2-digit", second:"2-digit"});
+}
+function applyMode() {
+  const live = DataSource.live;
+  $("#modePill").innerHTML = live ? '<span class="dot"></span>Live data' : '<span class="dot warn"></span>Sample data';
+  $("#modePill").title = live ? "Real alerts from this hub" : "Made-up data: no hub answered";
+  $("#simulate").hidden = live;
+  document.querySelector(".hero-badge").hidden = live;
+  $("#siteName").textContent = live ? "Site A · Live from the hub" : "Site A · Sample data";
+}
+async function refresh() {
+  const before = new Set(DataSource.events.map(e => e.id));
+  try { await DataSource.load(); } catch { $("#modePill").innerHTML = '<span class="dot bad"></span>Hub not answering'; return; }
+  const added = DataSource.events.filter(e => !before.has(e.id));
+  added.forEach(e => e._fresh = true);
+  if (added.length && added.length <= 3) added.forEach(e => toast(`New alert: ${TYPES[e.type].label}`, ` ${camName(e.camera)}`));
+  else if (added.length) toast(`${added.length} new alerts`, "");
+  applyMode(); fillCameraFilter(); renderAll();
+  if (openId) openAlert(openId);
+}
+(async function start() {
+  initFilters();
+  tick();
+  setInterval(tick, 1000);
+  const wantSample = new URLSearchParams(location.search).has("sample");
+  if (!wantSample && location.protocol.startsWith("http")) {
+    const live = LiveSource();
+    try { await live.load(); DataSource = live; } catch { /* no hub: keep sample data */ }
+  }
+  applyMode(); fillCameraFilter(); renderAll();
+  setInterval(() => DataSource.live ? refresh() : (renderAll(), openId && openAlert(openId)), DataSource.live ? 10000 : 30000);
+})();
+</script>
+</body>
+</html>

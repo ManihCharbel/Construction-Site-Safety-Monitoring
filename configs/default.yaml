@@ -86,6 +86,7 @@ delivery:                    # doc 3.3
   ntfy_topic: site-alerts
   queue_dir: /data/queue
   retry_seconds: 10
+  heartbeat_seconds: 30        # camera health report to the hub (D16)
 
 node:
   target_fps: 5

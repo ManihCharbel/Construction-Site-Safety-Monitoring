@@ -33,6 +33,9 @@ class EventStore:
                 id TEXT PRIMARY KEY, payload TEXT NOT NULL,
                 notified INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'new')""")
+            db.execute("""CREATE TABLE IF NOT EXISTS cameras (
+                id TEXT PRIMARY KEY, last_seen TEXT NOT NULL,
+                fps REAL, temp_c REAL, source TEXT)""")
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -162,6 +165,33 @@ class EventStore:
             db.execute("BEGIN IMMEDIATE")
             stream = BytesIO(content) if isinstance(content, bytes) else content
             self._file_stream(self.root / event.event_id / event.evidence.clip, stream)
+
+    def events_since(self, start: datetime) -> list[tuple[Event, str, bool]]:
+        """Events confirmed at or after `start`, newest first, with review status and push state."""
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT payload,status,notified FROM events
+                   WHERE julianday(json_extract(payload, '$.confirmed_at')) >= julianday(?)
+                   ORDER BY julianday(json_extract(payload, '$.confirmed_at')) DESC, id DESC""",
+                (start.isoformat(),),
+            ).fetchall()
+        return [(Event.from_dict(json.loads(r[0])), r[1], bool(r[2])) for r in rows]
+
+    def heartbeat(
+        self, camera_id: str, seen: datetime, fps: float | None, temp_c: float | None, source: str
+    ) -> None:
+        with self.connect() as db:
+            db.execute(
+                """INSERT INTO cameras(id,last_seen,fps,temp_c,source) VALUES (?,?,?,?,?)
+                   ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,
+                   fps=excluded.fps, temp_c=excluded.temp_c, source=excluded.source""",
+                (camera_id, seen.isoformat(), fps, temp_c, source),
+            )
+
+    def cameras(self) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("SELECT id,last_seen,fps,temp_c,source FROM cameras").fetchall()
+        return [dict(row) for row in rows]
 
     def pending_notifications(self) -> list[Event]:
         with self.connect() as db:

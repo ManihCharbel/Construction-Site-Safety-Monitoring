@@ -85,7 +85,9 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "same_place_max_move",
         }
     ),
-    "delivery": frozenset({"hub_url", "ntfy_url", "ntfy_topic", "queue_dir", "retry_seconds"}),
+    "delivery": frozenset(
+        {"hub_url", "ntfy_url", "ntfy_topic", "queue_dir", "retry_seconds", "heartbeat_seconds"}
+    ),
     "node": frozenset(
         {
             "target_fps",
@@ -258,6 +260,11 @@ def _check_ranges(cfg: dict[str, Any]) -> None:
         raise ConfigError("rules.photos_per_event must be 3 to match the shared event schema")
     if not finite(cfg["delivery"]["retry_seconds"]) or cfg["delivery"]["retry_seconds"] <= 0:
         raise ConfigError("delivery.retry_seconds must be positive and finite")
+    heartbeat = cfg["delivery"].get("heartbeat_seconds")
+    if heartbeat is None:
+        raise ConfigError("missing delivery.heartbeat_seconds; update the local config")
+    if not finite(heartbeat) or heartbeat <= 0:
+        raise ConfigError("delivery.heartbeat_seconds must be positive and finite")
     gate = cfg["quality_gate"]
     if not 0.0 <= gate["max_occlusion_fraction"] <= 1.0:
         raise ConfigError("quality_gate.max_occlusion_fraction must be in [0, 1]")
