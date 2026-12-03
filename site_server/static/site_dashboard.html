@@ -1511,7 +1511,7 @@ async function pollTest() {
   if (s.done) {
     clearInterval(Test.timer);
     $("#stopVideo").hidden = true; $("#newVideo").hidden = false;
-    if (!s.alerts.length) $("#testAlerts").innerHTML = `<div class="empty">No problems confirmed in this video. Workers may be too far away, or everyone wears a helmet and vest.</div>`;
+    if (!s.alerts.length) $("#testAlerts").innerHTML = `<div class="empty">No problems confirmed in this video.<br><br>An alert needs the same problem in <b>4 of 5 checks in a row</b> (about 1 second), so one bad picture never raises an alarm. Workers who are far away, hidden, crouching or only briefly in view are often not seen long enough — or everyone was wearing a helmet and vest and staying out of the zones.</div>`;
     setTimeout(() => DataSource.live && refresh(), 4000);
   }
 }
