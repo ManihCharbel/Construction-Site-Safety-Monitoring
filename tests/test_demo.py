@@ -109,6 +109,49 @@ def test_a_file_that_is_not_a_video_is_refused(tmp_path, cfg):
         assert client.get("/videos/unknown/status").status_code == 404
 
 
+def test_a_photo_gets_each_workers_items_but_no_alert(tmp_path, cfg):
+    ok, photo = cv2.imencode(".png", np.full((200, 200, 3), 90, dtype=np.uint8))
+    with TestClient(demo.create_app(cfg, Detector(), Judge(), tmp_path / "work")) as client:
+        r = client.post("/detect", files={"file": ("site.png", photo.tobytes())})
+        answer = r.json()
+        assert r.status_code == 200 and "image" not in answer
+        assert answer["workers"] == [
+            {
+                "box": WORKER.as_list(),
+                "confidence": 0.95,
+                "checked": True,
+                "not_checked_because": None,
+                "helmet": "not_wearing",
+                "vest": "wearing",
+            }
+        ]
+        assert answer["machines"] == [
+            {"label": "dump_truck", "box": TRUCK.as_list(), "confidence": 0.9}
+        ]
+        assert answer["counts"]["no_helmet"] == 1 and answer["counts"]["no_vest"] == 0
+        assert "never raises an alert" in answer["note"]
+        drawn = client.post(
+            "/detect", params={"annotated": True}, files={"file": ("site.png", photo.tobytes())}
+        ).json()
+        assert drawn["image"].startswith("data:image/jpeg;base64,")
+        refused = client.post("/detect", files={"file": ("site.png", b"not a photo")})
+        assert refused.status_code == 400
+
+
+def test_one_address_serves_the_hub_the_demo_and_one_api_page(tmp_path, cfg):
+    from site_server.app import create_app as create_hub
+
+    hub = create_hub(tmp_path / "hub", notifications=False)
+    hub.include_router(
+        demo.create_app(cfg, Detector(), Judge(), tmp_path / "work").router, prefix="/demo"
+    )
+    with TestClient(hub) as client:
+        paths = client.get("/openapi.json").json()["paths"]
+        assert {"/events", "/demo/detect", "/demo/videos"} <= set(paths)
+        assert "/demo/" not in paths
+        assert client.get("/demo/settings").json() == {"hub": None}
+
+
 def test_only_the_latest_videos_are_kept(tmp_path, cfg):
     work = tmp_path / "work"
     work.mkdir()

@@ -28,6 +28,10 @@
   ([Pi handoff](guides/pi-handoff.md)).
 - **Restarts:** the hub and ntfy restart on their own with persistent volumes; the node's
   upload queue is on disk and a separate retry worker drains it.
+- **Raspberry Pi 3 (we could not get a Raspberry Pi 5).** On a Pi 3 Model B with 1 GB, the 800 px
+  detector alone took **1446 ms per frame** (median, about 0.7 frames per second). The full node with
+  the Pi 3 settings ran at **0.33 to 0.59 frames per second** at 67.7 to 70.4 °C and reported to the
+  hub on a laptop over Wi-Fi ([measured on a Raspberry Pi 3](#measured-on-a-raspberry-pi-3)).
 
 ## How delivery works
 
@@ -60,6 +64,32 @@ flowchart LR
 | Export parity | ONNX and NCNN against PyTorch, 20 images | 45 of 45 detections at IoU 0.90 (800 px) |
 | Container builds | CI, every change | AMD64 and ARM64 images, node image under 1 GB, synthetic pipeline and H.264 evidence with no network |
 | Integration tests | `pytest` | Decision pipeline, real H.264 evidence, real hub HTTP API, local notification receiver, offline retry and restart |
+
+## Measured on a Raspberry Pi 3
+
+We could not get a Raspberry Pi 5, the board the design targets, so these measurements are on a
+**Raspberry Pi 3 Model B**: 1 GB of memory, four 1.2 GHz cores, 64-bit Raspberry Pi OS (Trixie),
+Python 3.13.5. The node ran without Docker (`scripts/pi_demo_native.sh`), with ncnn 1.0.20261020,
+onnxruntime 1.32.0 and opencv-python-headless 5.1.0.95 installed from prebuilt wheels and no
+PyTorch. Swap was 903 MiB plus a 1 GB swap file.
+
+**Detector alone** (`scripts/benchmark_node`, 10 minutes on a recorded clip):
+
+| Detector | Input | Frames in 600 s | Median per frame | p95 per frame | Frames per second | `vcgencmd get_throttled` |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fine-tuned YOLOE-26n v2, FP32 NCNN, 4 threads | 800 px | 420 | 1446 ms | 1517 ms | 0.7 | `0x60000`: frequency capped and throttled during the run, no under-voltage |
+
+**Full node** with `configs/pi3.yaml` (640 px detector, CHD on up to 4 crops per frame, 2 checks per
+second of video), sending to the hub on a laptop over a phone hotspot. Frames per second and
+temperature are the node's own reports to the hub, sent every 30 s:
+
+| Clip | Frames per second | CPU temperature | Alerts at the hub |
+| --- | --- | --- | --- |
+| korea 1-1 | 0.59 | 67.7 °C | 0 (the Pi restarted after 25.5 s of video) |
+| korea 1-1, second run | 0.50 | 70.4 °C | 0 (run stopped before the clip ended) |
+| Foundation 2-2 | 0.9 | 68.8 °C | 0 (run stopped before the clip ended) |
+
+The hub accepted the node's health check and every 30 s report (HTTP 200) over the hotspot.
 
 ## Still to measure on the Pi
 
