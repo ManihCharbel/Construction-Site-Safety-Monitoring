@@ -57,6 +57,21 @@ normal alert in the Alerts tab, with three photos and a clip. It needs the model
 .venv/Scripts/python -m scripts.fetch_release --only node      # macOS/Linux: .venv/bin/python
 ```
 
+After the upload the first picture appears, with two optional modes:
+
+- **Restricted zone:** click the corners of a no-go area on the ground (several zones allowed).
+  A worker whose feet stay inside it raises "In restricted zone".
+- **Measure ground → danger zones:** click the 4 corners of a rectangle on the ground whose size
+  you know, in order (a shipping container, a parking space), and type its two side lengths.
+  The ground is then mapped in metres: every **moving** machine gets a circle of its danger
+  radius (`geometry.danger_radius_m`, e.g. 8 m for an excavator) drawn on the video, and a
+  worker inside it raises "Near a moving machine". On an internet video these metres are an
+  estimate; four corners always fit exactly, so nothing checks the measurement as
+  `scripts/calibrate.py` does for a real camera.
+
+Without a measurement the zones are drawn on the picture (`use_image_space_zones`) and danger
+zones stay off.
+
 `start_dashboard.ps1` turns the tab on when the models are there; the Pi can send alerts at the
 same time. On macOS or Linux start it with
 `.venv/bin/pip install -q -e ".[demo]" && .venv/bin/python -m demo --host 0.0.0.0 --hub-data data/hub`.

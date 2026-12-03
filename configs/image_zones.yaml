@@ -1,0 +1,133 @@
+# Testing restricted zones on videos that have no ground calibration (scripts/zone_test.ps1).
+# Same as default.yaml except the line marked IMAGE ZONES. Danger zones around machines need
+# metres, so they stay off in this mode; restricted zones work.
+# Starting values from the architecture doc (v2.3). Tune on the test videos (not the held-out ones); never hard-code these in Python.
+
+detector:
+  model: weights/detector/export/yoloe26n_v2_800_ncnn_model/model.ncnn.param   # NCNN; set to an .onnx file to use ONNX Runtime
+  input_size: 800           # S2: small workers need the larger input
+  precision: fp32           # fp32 or int8; int8 chosen in S1-9 if recall holds
+  confidence: 0.25          # low on purpose: recall over precision (D4)
+  nms_iou: 0.7             # used only for raw one-to-many exports (e.g. NCNN)
+  nms_agnostic: true       # overlapping boxes of different classes keep only the best; Ultralytics predicts YOLOE this way, so its scores were measured this way
+  max_detections: 300
+  threads: 4               # CPU inference workers; benchmark on the target Pi
+  classes:
+    - person
+    - excavator
+    - wheel_loader
+    - backhoe_loader
+    - dozer
+    - compactor
+    - grader
+    - dump_truck
+    - mobile_crane
+    - tower_crane            # detected, no danger zone (suspended loads out of scope)
+
+quality_gate:                # doc 2.2
+  max_occlusion_fraction: 0.2
+  min_box_height_px: 40      # S2 (dev has no required episode on a worker under 150 px); set per camera in configs/cameras/<id>.yaml
+  min_confidence: 0.3        # "by testing"
+  require_head_in_view: true
+  max_crops_per_frame: 8     # rotating order when more workers pass
+
+ppe:                         # doc 2.3
+  model: weights/ppe/chd.onnx   # Construction-Hazard-Detection (CHD) yolo26n, chosen in O8; class map in chd.json
+  crop_size: 256
+  crop_padding: 0.15         # 10 to 20 percent: the box grows by this share of its width and height, half on each side
+  head_region_fraction: 0.35 # top share of the worker's box where a helmet box's centre counts
+  torso_region: [0.25, 0.75] # vertical share of the worker's box where a vest box's centre counts
+  min_box_confidence: 0.25   # S2, chosen on dev
+  weak_box_confidence: 0.1  # a helmet or vest box this confident blocks an alarm that rests on its absence (bare head, missing vest); it never confirms wearing. Chosen on Construction-PPE train+val (S2-1)
+  missing_vest_means_not_wearing: true  # S2: a person the model sees with no vest box counts as not wearing; false = can't tell
+  fallback_full_frame_hz: 0  # 0 = off; set to 1 or 2 if the crop path is too slow
+
+vote:                        # doc 2.4
+  window_checks: 5
+  required_flags: 4          # S2, chosen on dev
+  max_window_seconds: 2.0
+  same_place_iou: 0.5
+
+geometry:                    # doc 2.5
+  activity_window_seconds: 3.0
+  activity_min_change: 0.02  # mean absolute pixel change inside the machine box, 0..1
+  activity_min_visible_fraction: 0.3  # share of the machine box free of people in both frames needed to compare them; starting guess
+  operator_inside_fraction: 0.7   # person box this far inside a machine box = operator, ignored
+  operator_foot_band: 0.2    # an operator's feet are at least this share of the machine box height above its lowest edge; starting guess
+  calibration_min_spread: 0.03    # smallest triangle of 4 references over their squared largest distance; in a simulation with 2 px click noise, a third of sets below 0.02 put points over 1 m off
+  use_image_space_zones: true     # IMAGE ZONES: zones drawn on the picture, no ground calibration
+  calibration_max_distance_error_m: 1.0  # S3-1 independent ground-distance check
+  danger_radius_m:         # starting guesses, not from the doc; tune per site in S3-4
+    excavator: 8.0
+    wheel_loader: 6.0
+    backhoe_loader: 6.0
+    dozer: 5.0
+    compactor: 4.0
+    grader: 5.0
+    dump_truck: 5.0
+    mobile_crane: 10.0
+
+rules:                       # doc 2.6
+  cooldown_seconds: 30
+  same_place_max_move: 1.0   # an open alert also takes a confirmation whose box centre moved at most this many box heights; 0 = overlap only
+  escalate_after_seconds: 120
+  clip_before_seconds: 3
+  clip_after_seconds: 3
+  photos_per_event: 3
+  clip_crf: 23              # software H.264 encoding after confirmation; lower means larger files
+  clip_preset: veryfast
+  clip_threads: 2           # keep CPU capacity for inference during background evidence encoding
+  severity:
+    no_helmet: urgent
+    in_machine_danger_zone: urgent
+    no_vest: standard
+    in_restricted_zone: standard
+
+delivery:                    # doc 3.3
+  hub_url: http://hub.local:8000
+  ntfy_url: http://hub.local:8080
+  ntfy_topic: site-alerts
+  queue_dir: /data/queue
+  retry_seconds: 10
+  heartbeat_seconds: 30        # camera health report to the hub (D16)
+
+node:
+  target_fps: 5
+  camera_size: [1280, 720]  # capture resolution for USB/native Picamera2
+  max_pending_events: 32    # bounds evidence collection plus queued encoding jobs
+  max_queued_clips: 2       # wait for the encoder at this backlog to bound retained raw frames
+  buzzer_gpio: 18
+  evidence_dir: /data/evidence
+
+pseudo_label:                # doc 4.2, used only in training/
+  keep_confidence: 0.5
+  review_range: [0.25, 0.5]
+  operator_inside_fraction: 0.7
+  existing_person_iou: 0.5   # a candidate overlapping a labelled person this much is that person (--person-class)
+  spot_check_max_rate: 0.10  # S1-2: a miss or invent rate above this in the spot check means the thresholds change
+  input_size: 1280           # the labeller's input, px; larger than the detector's so crouching, half-hidden and far workers get labels
+
+pseudo_label_machines:       # teacher machine boxes, used only by training/pseudo_label_machines.py
+  keep_confidence: 0.5       # added to the labels at or above this
+  review_range: [0.25, 0.5]  # listed for hand review (S1-2), not added
+  existing_box_iou: 0.5      # overlapping an existing box this much: already labelled, not added
+
+dataset_cleaning:            # rule 5, used by training/clean_cs_detection.py and prepare_construction_ppe.py; each value checked on sample grids
+  black_level: 12            # max-channel value counted as rotation padding, after a 5x5 median
+  tilt_sliver_min_run_px: 6  # black run along one edge from a corner ...
+  tilt_sliver_min_cross_px: 2  # ... and at least this along the other edge
+  tilt_min_corners: 2        # corners with padding before a copy counts as tilted
+  tilt_hull_fill: 0.95       # content hull / bounding box below this: tilted (train copies only)
+  same_orientation_corr: 0.80  # thumbnail correlation for two copies to share an orientation
+  dark_mean: 40              # grey mean below this: too dark (valid/test originals go down to 66)
+  washed_mean: 215           # grey mean above this: washed out
+  low_std: 20                # grey std below this: no contrast
+  noise_sp_frac: 0.005       # salt-and-pepper share above this (valid/test originals peak at 0.0043)
+  near_dup_hamming: 4        # dHash bits; at or below, with near_dup_corr, two photos are one shot
+  near_dup_corr: 0.90
+  drop_name_patterns:        # photos removed by source, checked by eye (order matters)
+    incomplete_labels_cctv: '^frame_\d+_jpg'   # toll-gate CCTV: most vehicles unlabelled
+    licence_risk_stock_photo: '(istockphoto|stock-photo|shutterstock|alamy|dreamstime|depositphotos|123rf|gettyimages)'
+  video_name_pattern: '^(truck\d+_mp4|truck-\d+-\d+_mp4|truck_\d+_mp4)'  # frames of one video stay in one split
+  letterbox_jpeg_quality: 95  # re-encoding a photo after its letterbox bars are cropped off
+  orientation_hint_max_gap: 3.0  # head-to-vest distance in head sizes, for the turned-photo hint in review
