@@ -27,8 +27,7 @@ RUN python -m pip install --only-binary=:all: ".[demo]" && python -m pip check
 COPY weights/detector/export/yoloe26n_v2_800_ncnn_model/ ./weights/detector/export/yoloe26n_v2_800_ncnn_model/
 COPY weights/ppe/chd.onnx weights/ppe/chd.json ./weights/ppe/
 
-# uid 1000 is the user Hugging Face Spaces runs a container as
-RUN useradd --create-home --uid 1000 safety && mkdir -p /data && chown safety:safety /data
+RUN useradd --create-home safety && mkdir -p /data && chown safety:safety /data
 USER safety
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
