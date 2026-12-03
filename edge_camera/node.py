@@ -24,6 +24,7 @@ from edge_camera.detector import ExportedDetector
 from edge_camera.event_evidence import EventEvidence
 from edge_camera.evidence import ffmpeg_binary
 from edge_camera.geometry import CameraGeometry
+from edge_camera.heartbeat import Heartbeat
 from edge_camera.metrics import linux_metrics
 from edge_camera.pipeline import ModelJudge, NodePipeline
 from edge_camera.ppe_model import PPEModel
@@ -41,6 +42,7 @@ def run_source(
     seconds: float | None = None,
     delivery: DeliveryWorker | None = None,
     profile: bool = False,
+    progress: dict | None = None,
 ) -> dict:
     """Capture owns fresh BGR arrays; all evidence shares those frames, without copying crops."""
     if not live and (source_fps is None or not math.isfinite(source_fps) or source_fps <= 0):
@@ -133,6 +135,8 @@ def run_source(
             )
             stream.flush()
             processed += 1
+            if progress is not None:
+                progress["frames"] = processed
             if metrics is not None and (now := time.perf_counter()) >= sampled_at + 1:
                 sample(now, "capture")
     except KeyboardInterrupt:
@@ -278,6 +282,18 @@ def main(argv: list[str] | None = None) -> int:
     def stop(_signum, _frame):
         raise KeyboardInterrupt
 
+    progress: dict = {"frames": 0}
+    heartbeat = (
+        Heartbeat(
+            args.hub_url,
+            args.camera_id,
+            "video" if args.video else "csi" if args.csi else "usb",
+            cfg["delivery"]["heartbeat_seconds"],
+            progress,
+        ).start()
+        if args.hub_url
+        else None
+    )
     previous = signal.signal(signal.SIGTERM, stop)
     try:
         result = run_source(
@@ -290,9 +306,12 @@ def main(argv: list[str] | None = None) -> int:
             seconds=args.seconds,
             delivery=delivery,
             profile=args.profile,
+            progress=progress,
         )
     finally:
         signal.signal(signal.SIGTERM, previous)
+        if heartbeat:
+            heartbeat.close()
     print(json.dumps(result, indent=2))
     return 0
 

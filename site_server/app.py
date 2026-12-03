@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Path as Path_
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from pydantic import BaseModel, Field
 
 from edge_camera.schema import Event, EventType
 from site_server.dashboard import dashboard_page
@@ -27,6 +29,12 @@ from site_server.officer import (
     review_form,
 )
 from site_server.store import Conflict, EventStore
+
+
+class Heartbeat(BaseModel):
+    fps: float | None = None
+    temp_c: float | None = None
+    source: str = Field("video", max_length=16)
 
 
 def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> FastAPI:
@@ -105,6 +113,65 @@ def create_app(data_dir: Path | None = None, *, notifications: bool = True) -> F
         rows = store.dashboard_counts(midnight, now)
         rows += store.dashboard_counts(midnight - previous, now - previous)
         return dashboard_page(rows, now.date())
+
+    @app.get("/site", include_in_schema=False)
+    def site_dashboard() -> FileResponse:
+        return FileResponse(Path(__file__).parent / "static" / "site_dashboard.html")
+
+    offline_after = float(os.environ.get("SITE_SAFETY_CAMERA_OFFLINE_SECONDS", "90"))
+
+    @app.post("/api/cameras/{camera_id}/heartbeat")
+    def camera_heartbeat(
+        camera_id: Annotated[str, Path_(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")],
+        report: Heartbeat,
+    ) -> dict[str, str]:
+        fps = report.fps if report.fps is not None and math.isfinite(report.fps) else None
+        temp = report.temp_c if report.temp_c is not None and math.isfinite(report.temp_c) else None
+        get_store().heartbeat(camera_id, datetime.now(UTC), fps, temp, report.source)
+        return {"status": "ok"}
+
+    @app.get("/api/site")
+    def site_data(days: Annotated[int, Query(ge=1, le=90)] = 7) -> dict:
+        """Everything the dashboard shows: recent events with review state, and camera health."""
+        now = datetime.now(UTC)
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        store = get_store()
+        events = []
+        for event, status, notified in store.events_since(midnight - timedelta(days=days)):
+            files = f"/events/{event.event_id}/files/"
+            ev = event.evidence
+            events.append(
+                {
+                    "id": event.event_id,
+                    "camera": event.camera_id,
+                    "type": event.type.value,
+                    "severity": event.severity.value,
+                    "zone": event.zone,
+                    "first_seen": event.first_seen.isoformat(),
+                    "confirmed_at": event.confirmed_at.isoformat(),
+                    "last_seen": event.last_seen.isoformat(),
+                    "status": status,
+                    "notified": notified,
+                    "photos": {
+                        "first": files + ev.first_photo,
+                        "clearest": files + ev.clearest_photo,
+                        "last": files + ev.last_photo,
+                    },
+                    "clip": files + ev.clip,
+                    "clip_ready": (root / event.event_id / ev.clip).is_file(),
+                }
+            )
+        cameras = []
+        for cam in store.cameras():
+            seen = datetime.fromisoformat(cam["last_seen"])
+            cameras.append({**cam, "online": (now - seen).total_seconds() <= offline_after})
+        return {
+            "now": now.isoformat(),
+            "offline_after_seconds": offline_after,
+            "ntfy_enabled": notifications and bool(os.environ.get("NTFY_URL")),
+            "cameras": cameras,
+            "events": events,
+        }
 
     def require_event(event_id: str) -> Event:
         event = get_store().get(event_id)
