@@ -13,3 +13,8 @@ evidence-samples
 **/*.bin
 **/*.mp4
 **/*.jpg
+# demo/Dockerfile copies the two models the node runs; nothing else under weights/
+!weights/detector/export/yoloe26n_v2_800_ncnn_model/model.ncnn.*
+!weights/detector/export/yoloe26n_v2_800_ncnn_model/metadata.yaml
+!weights/ppe/chd.onnx
+!weights/ppe/chd.json

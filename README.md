@@ -106,15 +106,37 @@ Every threshold lives in [`configs/default.yaml`](configs/default.yaml).
 
 ## Try it
 
-Upload any construction video and watch the camera node's own pipeline on the safety officer's
-dashboard: workers and machines boxed live, and each confirmed violation as a card with its three
-photos, its clip and Confirm / False alarm.
+Upload a construction video or photo on the safety officer's dashboard (**Test a video or photo**
+tab). A video runs through the camera node's own pipeline, with workers and machines boxed live
+and each confirmed violation shown as an alert with its three photos and clip. A photo is one
+check: each worker's helmet and vest, without an alert.
 
 ```bash
 pip install -e ".[demo]"
 python -m scripts.fetch_release --only node   # the models, once
-python -m demo                                # opens http://127.0.0.1:8000
+python -m demo                                # dashboard http://127.0.0.1:8000/site
 ```
+
+### The API, in Docker
+
+One image serves the dashboard, the hub and the API on port 8000. `/docs` lists every endpoint
+and can call each one from the browser.
+
+```bash
+python -m scripts.fetch_release --only node   # the image copies these two models
+docker build -f demo/Dockerfile -t site-safety .
+docker run --rm -p 8000:8000 site-safety
+curl -F file=@site.jpg http://127.0.0.1:8000/demo/detect
+```
+
+| Endpoint | Sends | Returns |
+| --- | --- | --- |
+| `POST /demo/detect` | a photo (JPEG or PNG) | each person's box, helmet and vest (`wearing`, `not_wearing`, `cant_tell`), each machine; `?annotated=true` adds the drawn photo |
+| `POST /demo/videos` | a video | an id; `/demo/videos/{id}/status` lists the confirmed alerts, `/demo/videos/{id}/stream` shows the video with the detections |
+| `POST /events` | an event from a camera node | the stored event, shown on the dashboard |
+
+`python -m scripts.publish_space <user>/<name>` puts the same image on a Hugging Face Space, so
+it can be tried from a link.
 
 ## Quick start
 
@@ -166,6 +188,7 @@ the public datasets are linked from each doc.
 edge_camera/  per-camera pipeline, runs on each Pi
 site_server/  API, event store, officer web app, dashboard, ntfy; runs on the hub Pi
 training/     pseudo-labelling, fine-tuning, export (Colab or Kaggle)
+demo/         the API and Test a video or photo: the node's pipeline on uploads; its Dockerfile
 eval/         image benchmark, statistics, PPE candidate checks, detector metrics, footage index
 configs/      thresholds and per-camera calibration
 scripts/      calibration and zone tools

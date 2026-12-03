@@ -11,12 +11,16 @@ with three photos and a clip, the way the camera node sends it. One command serv
 address, the demo under /demo/ and the hub's own pages beside it, and opens the browser:
 
     python -m scripts.fetch_release --only node   # the models, once
-    python -m demo                                # http://127.0.0.1:8000/demo/
+    python -m demo                                # http://127.0.0.1:8000/site
+
+A single photo can be checked too (POST /demo/detect): one check, with each worker's helmet and
+vest, but never an alert. Every endpoint is listed at /docs.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import os
 import shutil
 import tempfile
@@ -48,6 +52,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_name("index.html")
 BOUNDARY = "frame"
 MAX_UPLOAD_BYTES = 512 * 1024 * 1024
+MAX_PHOTO_BYTES = 20 * 1024 * 1024
 KEEP_SESSIONS = 3
 DISPLAY_WIDTH = 960
 # the hub shows a camera named demo-* as a stand-in with PPE not evaluated; this one is evaluated
@@ -168,6 +173,49 @@ def snapshot(img: np.ndarray, box, scale: float) -> bytes:
     return jpeg(crop if crop.size else img, width=320)
 
 
+def rounded(box) -> list[float]:
+    return [round(v, 1) for v in box.as_list()]
+
+
+def describe(result: FrameResult, frame: np.ndarray) -> dict[str, Any]:
+    """One photo's answer: each person with the gate's and the PPE check's decision, each
+    machine, and the counts."""
+    judged = {id(r.detection): r for r in result.ppe}
+    workers = []
+    for g in result.gate:
+        r = judged.get(id(g.detection))
+        workers.append(
+            {
+                "box": rounded(g.detection.box),
+                "confidence": round(g.detection.confidence, 3),
+                "checked": r is not None,
+                "not_checked_because": g.reason.value if g.reason else None,
+                "helmet": r.helmet.value if r else None,
+                "vest": r.vest.value if r else None,
+            }
+        )
+    machines = [
+        {"label": d.label, "box": rounded(d.box), "confidence": round(d.confidence, 3)}
+        for d in result.detections
+        if not d.is_person
+    ]
+    counts = {
+        "workers": len(workers),
+        "checked": sum(w["checked"] for w in workers),
+        "no_helmet": sum(w["helmet"] == PPEState.NOT_WEARING for w in workers),
+        "no_vest": sum(w["vest"] == PPEState.NOT_WEARING for w in workers),
+        "cant_tell": sum(PPEState.CANT_TELL in (w["helmet"], w["vest"]) for w in workers),
+        "machines": len(machines),
+    }
+    return {
+        "width": frame.shape[1],
+        "height": frame.shape[0],
+        "counts": counts,
+        "workers": workers,
+        "machines": machines,
+    }
+
+
 class Demo:
     def __init__(
         self,
@@ -197,6 +245,26 @@ class Demo:
             old.path.unlink(missing_ok=True)
         threading.Thread(target=self.run, args=(session,), daemon=True).start()
         return key
+
+    def detect(self, frame: np.ndarray, annotated: bool = False) -> dict[str, Any]:
+        """One photo through the node's pipeline, as the first check of a new video."""
+        pipeline = NodePipeline(
+            self.cfg, self.detector, self.judge, None, CAMERA_ID, datetime.now(UTC)
+        )
+        started = time.perf_counter()
+        with self.lock:
+            result = pipeline.process(frame, 0.0, 0)
+        answer = describe(result, frame)
+        answer["seconds"] = round(time.perf_counter() - started, 3)
+        vote = self.cfg["vote"]
+        answer["note"] = (
+            "A photo is one check and never raises an alert. An alert needs the same problem in "
+            f"{vote['required_flags']} of the last {vote['window_checks']} checks of a video."
+        )
+        if annotated:
+            image = base64.b64encode(jpeg(draw(frame, result))).decode()
+            answer["image"] = f"data:image/jpeg;base64,{image}"
+        return answer
 
     def run(self, session: Session) -> None:
         start = datetime.now(UTC)
@@ -291,16 +359,33 @@ def create_app(
             raise HTTPException(404, "unknown video")
         return demo.sessions[key]
 
-    @app.get("/", response_class=HTMLResponse)
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def page() -> str:
         return PAGE.read_text(encoding="utf-8")
 
-    @app.get("/settings")
+    @app.get("/settings", include_in_schema=False)
     def settings() -> dict[str, str | None]:
         return {"hub": hub_link}
 
+    @app.post("/detect")
+    def detect(file: UploadFile, annotated: bool = False) -> dict[str, Any]:
+        """Check one photo (JPEG or PNG, up to 20 MB). Returns every person and machine found
+        and, for each worker who passes the quality gate, helmet and vest as `wearing`,
+        `not_wearing` or `cant_tell`. A photo never raises an alert; send a video to /videos
+        for alerts. `annotated=true` adds the photo with the boxes drawn, as a JPEG data URL."""
+        data = file.file.read(MAX_PHOTO_BYTES + 1)
+        if len(data) > MAX_PHOTO_BYTES:
+            raise HTTPException(413, "photo larger than 20 MB")
+        frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            raise HTTPException(400, "not a photo this machine can read")
+        return demo.detect(frame, annotated)
+
     @app.post("/videos")
     def upload(file: UploadFile) -> dict[str, str]:
+        """Start checking a video (up to 512 MB) the way a camera node would. Returns its id;
+        follow it with /videos/{id}/status and /videos/{id}/stream. Each confirmed violation
+        becomes an alert with three photos and a clip."""
         suffix = Path(file.filename or "video.mp4").suffix.lower() or ".mp4"
         path = workdir / f"{uuid4().hex}{suffix}"
         size = 0
@@ -322,6 +407,7 @@ def create_app(
 
     @app.get("/videos/{key}/stream")
     def stream(key: str) -> StreamingResponse:
+        """The video with every detection drawn, as an MJPEG stream (open it in an <img>)."""
         return StreamingResponse(
             session(key).frames_for_viewer(),
             media_type=f"multipart/x-mixed-replace; boundary={BOUNDARY}",
@@ -335,6 +421,7 @@ def create_app(
 
     @app.get("/videos/{key}/status")
     def status(key: str) -> dict[str, Any]:
+        """Progress and the alerts confirmed so far."""
         s = session(key)
         return {
             "frames": s.frames,
@@ -402,20 +489,13 @@ def main(argv: list[str] | None = None) -> None:
     os.environ.setdefault("SITE_SAFETY_PUBLIC_URL", f"http://{args.host}:{args.port}")
     app = create_hub(args.hub_data, notifications=False)
     demo_app = create_app(cfg, detector, judge, hub_url=local, hub_link="")
-    app.mount("/demo", demo_app)
+    # included rather than mounted, so /docs lists the hub's and the demo's endpoints together
+    # and the demo's lifespan runs with the hub's
+    app.include_router(demo_app.router, prefix="/demo")
     # the address alone opens the officer dashboard; the hub's own pages stay where they are
     app.router.routes.insert(0, Route("/", lambda request: RedirectResponse("/site")))
-    hub_lifespan = app.router.lifespan_context
-
-    @asynccontextmanager
-    async def lifespan(scope_app):
-        # Starlette does not run a mounted app's lifespan, so the hub runs the demo's
-        async with hub_lifespan(scope_app), demo_app.router.lifespan_context(demo_app):
-            yield
-
-    app.router.lifespan_context = lifespan
     url = f"http://{args.host}:{args.port}"
-    print(f"Officer dashboard: {url}/site   Upload page: {url}/demo/")
+    print(f"Officer dashboard: {url}/site   API: {url}/docs")
     if not args.no_browser:
         threading.Timer(2.0, webbrowser.open, (url,)).start()
     uvicorn.run(app, host=args.host, port=args.port)

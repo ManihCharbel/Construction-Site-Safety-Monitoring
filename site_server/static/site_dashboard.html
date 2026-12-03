@@ -368,7 +368,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
 
 <nav class="tabs" role="tablist">
   <button class="tab" role="tab" data-view="overview" aria-selected="true">Overview</button>
-  <button class="tab" role="tab" data-view="test">Test a video</button>
+  <button class="tab" role="tab" data-view="test">Test a video or photo</button>
   <button class="tab" role="tab" data-view="alerts">Alerts <span class="badge" id="badgeNew"></span></button>
   <button class="tab" role="tab" data-view="cameras">Cameras <span class="badge" id="badgeCam"></span></button>
   <button class="tab" role="tab" data-view="phone">Phone alerts</button>
@@ -479,21 +479,21 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
 
   <!-- ============ TEST A VIDEO ============ -->
   <section class="view" id="view-test">
-    <h2>Test a video</h2>
-    <p class="sub">Upload any construction video. The same AI model as the cameras checks it on this computer, live. Every problem it confirms becomes a real alert with photos and a clip.</p>
+    <h2>Test a video or photo</h2>
+    <p class="sub">Upload any construction video. The same AI model as the cameras checks it on this computer, live. Every problem it confirms becomes a real alert with photos and a clip. A photo is checked once and shows each worker's helmet and vest.</p>
 
     <div class="card empty" id="testUnavailable" hidden>
-      <b>Video testing is not switched on.</b><br>
+      <b>Testing is not switched on.</b><br>
       It needs the AI models on this computer. Start the dashboard with <code>scripts\start_dashboard.ps1</code> after downloading the models (<code>python -m scripts.fetch_release --only node</code>).
     </div>
 
     <div class="grid g-2" id="testArea">
       <div class="card">
         <div id="dropZone" class="drop">
-          <input type="file" id="videoInput" accept="video/*" hidden>
+          <input type="file" id="videoInput" accept="video/*,image/jpeg,image/png" hidden>
           <svg width="54" height="54" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12-4 4m4-4 4 4" stroke="var(--brand)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="var(--ink-2)" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
-          <div class="drop-title">Drop a video here</div>
-          <div class="drop-sub">or <button class="linkish" id="pickVideo">choose a file</button> · MP4, MOV or AVI · up to 512 MB</div>
+          <div class="drop-title">Drop a video or photo here</div>
+          <div class="drop-sub">or <button class="linkish" id="pickVideo">choose a file</button> · MP4, MOV or AVI up to 512 MB · JPG or PNG up to 20 MB</div>
           <div class="drop-tip">Best results: workers fairly close to the camera, daylight, a fixed camera.</div>
         </div>
         <div id="player" hidden>
@@ -504,7 +504,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
             <span class="a-meta num" id="testStats"></span>
             <span style="flex:1"></span>
             <button class="btn" id="stopVideo">Stop</button>
-            <button class="btn primary" id="newVideo" hidden>Test another video</button>
+            <button class="btn primary" id="newVideo" hidden>Test another</button>
           </div>
           <div class="legend" style="margin:10px 0 0">
             <span><i style="background:#1baf7a"></i>Wearing helmet and vest</span>
@@ -515,8 +515,8 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
         </div>
       </div>
       <div class="card" style="align-self:start">
-        <div class="card-head"><div><h3>Problems found</h3><p>Confirmed by the model, in this video</p></div><span class="tag new num" id="testCount">0</span></div>
-        <div class="alerts" id="testAlerts"><div class="empty">Upload a video to start.</div></div>
+        <div class="card-head"><div><h3 id="testTitle">Problems found</h3><p id="testHint">Confirmed by the model, in this video</p></div><span class="tag new num" id="testCount">0</span></div>
+        <div class="alerts" id="testAlerts"><div class="empty">Upload a video or photo to start.</div></div>
       </div>
     </div>
   </section>
@@ -1363,6 +1363,13 @@ async function uploadVideo(file) {
   const form = new FormData();
   form.append("file", file);
   try {
+    if (file.type.startsWith("image/")) {
+      const r = await fetch("/demo/detect?annotated=true", {method: "POST", body: form});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || `check failed (${r.status})`);
+      showPhoto(d);
+      return;
+    }
     const r = await fetch("/demo/videos", {method: "POST", body: form});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.detail || `upload failed (${r.status})`);
@@ -1373,12 +1380,40 @@ async function uploadVideo(file) {
     toast("Could not test this video", " " + err.message);
   } finally {
     zone.classList.remove("busy");
-    title.textContent = "Drop a video here";
+    title.textContent = "Drop a video or photo here";
     $("#videoInput").value = "";
   }
 }
+const ITEM = {wearing: "✓", not_wearing: "missing", cant_tell: "can't tell"};
+// One photo is one check: each worker's helmet and vest, never an alert (demo/app.py describe).
+function showPhoto(d) {
+  Test.id = null; clearInterval(Test.timer);
+  $("#dropZone").hidden = true; $("#player").hidden = false;
+  $("#stopVideo").hidden = true; $("#newVideo").hidden = false;
+  $("#progressBar").style.width = "100%";
+  $("#liveFrame").src = d.image;
+  const c = d.counts, state = $("#testState");
+  state.className = "tag sent"; state.textContent = "✓ Checked";
+  $("#testStats").textContent = `${c.workers} people · ${c.checked} checked · ${c.machines} machines · ${d.seconds} s`;
+  $("#testTitle").textContent = "Workers in this photo";
+  $("#testHint").textContent = "One check. Alerts need a video: the same problem in 4 of 5 checks.";
+  const missing = d.workers.filter(w => w.helmet === "not_wearing" || w.vest === "not_wearing");
+  $("#testCount").textContent = missing.length;
+  $("#testAlerts").innerHTML = d.workers.length ? d.workers.map((w, n) => {
+    const colour = !w.checked ? "#8a898a" : missing.includes(w) ? "#e34948"
+      : (w.helmet === "cant_tell" || w.vest === "cant_tell") ? "#eda100" : "#1baf7a";
+    const items = w.checked ? `Helmet ${ITEM[w.helmet]} · Vest ${ITEM[w.vest]}`
+      : `Not checked: ${esc((w.not_checked_because ?? "deferred").replaceAll("_", " "))}`;
+    return `<div class="test-alert" style="cursor:default;grid-template-columns:auto minmax(0,1fr)">
+      <i style="width:12px;height:12px;border-radius:50%;background:${colour}"></i>
+      <div style="min-width:0"><div class="a-title">Worker ${n + 1}</div><div class="a-meta">${items}</div></div>
+    </div>`;
+  }).join("") : `<div class="empty">No people found in this photo.</div>`;
+}
 function startTest(id) {
   Test.id = id; Test.seen = 0;
+  $("#testTitle").textContent = "Problems found";
+  $("#testHint").textContent = "Confirmed by the model, in this video";
   $("#dropZone").hidden = true; $("#player").hidden = false;
   $("#stopVideo").hidden = false; $("#newVideo").hidden = true;
   $("#progressBar").style.width = "0";
@@ -1444,7 +1479,7 @@ function initTestControls() {
     Test.id = null; clearInterval(Test.timer);
     $("#liveFrame").removeAttribute("src");
     $("#player").hidden = true; $("#dropZone").hidden = false;
-    $("#testAlerts").innerHTML = `<div class="empty">Upload a video to start.</div>`;
+    $("#testAlerts").innerHTML = `<div class="empty">Upload a video or photo to start.</div>`;
     $("#testCount").textContent = "0";
   });
   $("#testAlerts").addEventListener("click", ev => {

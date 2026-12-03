@@ -47,9 +47,9 @@ New-NetFirewallRule -DisplayName "SiteSafe dashboard" -Direction Inbound -Protoc
 
 On macOS, click **Allow** when it asks about incoming connections.
 
-## Test a video from the dashboard (no Pi needed)
+## Test a video or photo from the dashboard (no Pi needed)
 
-The **Test a video** tab (`/site#test`) lets anyone upload a video in the browser. The model runs on
+The **Test a video or photo** tab (`/site#test`) lets anyone upload a video or photo in the browser. A photo is one check: each worker's helmet and vest, without an alert. The model runs on
 the laptop, the video plays with every detection drawn on it, and each confirmed problem becomes a
 normal alert in the Alerts tab, with three photos and a clip. It needs the models on the laptop:
 
