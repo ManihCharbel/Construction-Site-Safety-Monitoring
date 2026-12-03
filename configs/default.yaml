@@ -66,6 +66,7 @@ geometry:                    # doc 2.5
 
 rules:                       # doc 2.6
   cooldown_seconds: 30
+  same_place_max_move: 1.0   # an open alert also takes a confirmation whose box centre moved at most this many box heights; 0 = overlap only
   escalate_after_seconds: 120
   clip_before_seconds: 3
   clip_after_seconds: 3
