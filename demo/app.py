@@ -35,11 +35,13 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from pydantic import BaseModel
 from starlette.routing import Route
 
 from edge_camera.config import load_config
 from edge_camera.delivery import DeliveryWorker
 from edge_camera.event_evidence import EventEvidence
+from edge_camera.geometry import CameraGeometry, project
 from edge_camera.pipeline import FrameResult, NodePipeline
 from edge_camera.schema import PPEState
 from edge_camera.uploader import UploadQueue
@@ -56,7 +58,24 @@ CAMERA_ID = "upload"
 # BGR, from the reference palette's status colours
 GREEN, RED, AMBER = (122, 175, 27), (72, 73, 227), (0, 161, 237)
 GREY, BLUE, WHITE = (132, 137, 138), (214, 120, 42), (255, 255, 255)
+ZONE = (61, 60, 220)  # restricted zones, the status palette's critical red
+DANGER = (21, 179, 251)  # danger zones around moving machines, the status warning amber
 MARK = {PPEState.WEARING: "ok", PPEState.NOT_WEARING: "NO", PPEState.CANT_TELL: "?"}
+
+
+class Measurement(BaseModel):
+    """Ground references: points clicked on the first picture and their positions in metres."""
+
+    pixels: list[list[float]]
+    ground_m: list[list[float]]
+
+
+class StartRequest(BaseModel):
+    """Restricted zones drawn on the first picture (name -> polygon in the video's pixels) and,
+    optionally, a ground measurement that turns on danger zones around moving machines."""
+
+    zones: dict[str, list[list[float]]] = {}
+    measurement: Measurement | None = None
 
 
 @dataclass
@@ -65,6 +84,11 @@ class Session:
     so every confirmed event is written and sent even if the page is closed."""
 
     path: Path
+    size: tuple[int, int] = (0, 0)
+    zones: dict[str, list[list[float]]] = field(default_factory=dict)
+    measurement: dict[str, list[list[float]]] | None = None
+    first: bytes | None = None
+    started: bool = False
     frames: int = 0
     video_seconds: float = 0.0
     fps: float = 0.0
@@ -126,11 +150,106 @@ def box_with_label(
     )
 
 
-def draw(frame: np.ndarray, result: FrameResult, width: int = DISPLAY_WIDTH) -> np.ndarray:
-    """The frame, shrunk to at most `width` pixels across, with every detection the pipeline saw
-    and what it decided about it."""
+def draw_zones(img: np.ndarray, zones: dict[str, list[list[float]]], scale: float) -> None:
+    """Restricted zones as a see-through red area with a dashed-looking outline and their name."""
+    if not zones:
+        return
+    overlay = img.copy()
+    polygons = {
+        name: np.array([[x * scale, y * scale] for x, y in pts], dtype=np.int32)
+        for name, pts in zones.items()
+    }
+    for poly in polygons.values():
+        cv2.fillPoly(overlay, [poly], ZONE)
+    cv2.addWeighted(overlay, 0.22, img, 0.78, 0, dst=img)
+    for name, poly in polygons.items():
+        cv2.polylines(img, [poly], True, ZONE, 2, cv2.LINE_AA)
+        x, y = poly.min(axis=0)
+        label = f"RESTRICTED: {name}"
+        (w, h), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        cv2.rectangle(img, (int(x), int(y)), (int(x) + w + 6, int(y) + h + base + 4), ZONE, -1)
+        cv2.putText(
+            img,
+            label,
+            (int(x) + 3, int(y) + h + 2),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            WHITE,
+            1,
+            cv2.LINE_AA,
+        )
+
+
+def ground_circle(camera: CameraGeometry, centre, radius: float, steps: int = 72) -> np.ndarray:
+    """A circle on the ground, in metres, as the polygon it makes in the picture's pixels; the
+    points beyond the camera's horizon are left out."""
+    inverse = np.linalg.inv(camera.calibration.matrix)
+    outline = []
+    for k in range(steps):
+        a = 2 * np.pi * k / steps
+        try:
+            outline.append(
+                project(inverse, (centre[0] + radius * np.cos(a), centre[1] + radius * np.sin(a)))
+            )
+        except ValueError:
+            continue
+    return np.array(outline, dtype=np.float64)
+
+
+def draw_danger(
+    img: np.ndarray, camera: CameraGeometry, active, radii: dict[str, float], scale: float
+) -> None:
+    """The danger zone of every moving machine: its radius in metres drawn on the ground."""
+    overlay = img.copy()
+    outlines = []
+    for machine in active:
+        if machine.label not in radii or (centre := camera.position(machine)) is None:
+            continue
+        outline = ground_circle(camera, centre, radii[machine.label])
+        if len(outline) >= 3:
+            polygon = np.round(outline * scale).astype(np.int32)
+            outlines.append((machine, polygon))
+            cv2.fillPoly(overlay, [polygon], DANGER)
+    if not outlines:
+        return
+    cv2.addWeighted(overlay, 0.18, img, 0.82, 0, dst=img)
+    for machine, polygon in outlines:
+        cv2.polylines(img, [polygon], True, DANGER, 2, cv2.LINE_AA)
+        x1, _, _, y2 = (int(round(v * scale)) for v in machine.box.as_list())
+        label = f"MOVING: {radii[machine.label]:g} m danger zone"
+        (w, h), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        # at the foot of the machine, where the circle is centred, clear of its name on top
+        top = min(img.shape[0] - h - base - 4, max(0, y2 - h - base - 4))
+        x1 = max(0, min(img.shape[1] - w - 6, x1))
+        cv2.rectangle(img, (x1, top), (x1 + w + 6, top + h + base + 4), DANGER, -1)
+        cv2.putText(
+            img,
+            label,
+            (x1 + 3, top + h + 2),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            (0, 0, 0),
+            1,
+            cv2.LINE_AA,
+        )
+
+
+def draw(
+    frame: np.ndarray,
+    result: FrameResult,
+    width: int = DISPLAY_WIDTH,
+    zones: dict[str, list[list[float]]] | None = None,
+    camera: CameraGeometry | None = None,
+    radii: dict[str, float] | None = None,
+) -> np.ndarray:
+    """The frame, shrunk to at most `width` pixels across, with the restricted zones, the
+    danger zones of moving machines (when the ground is measured), every detection the
+    pipeline saw and what it decided about it."""
     scale = min(1.0, width / frame.shape[1])
     img = cv2.resize(frame, None, fx=scale, fy=scale) if scale < 1 else frame.copy()
+    draw_zones(img, zones or {}, scale)
+    if camera is not None and camera.calibration is not None and radii:
+        draw_danger(img, camera, result.active, radii, scale)
     judged = {id(r.detection): r for r in result.ppe}
     for g in result.gate:
         r = judged.get(id(g.detection))
@@ -184,23 +303,75 @@ class Demo:
         # one detector and one PPE model are shared; one frame goes through them at a time
         self.lock = threading.Lock()
 
-    def add(self, path: Path) -> str:
-        """Start processing a new video; an earlier one still running is stopped, and its
-        confirmed events are still written and sent."""
+    def add(
+        self,
+        path: Path,
+        first: np.ndarray | None = None,
+        start: bool = True,
+    ) -> str:
+        """Add a new video and, unless `start` is false, start processing it; an earlier one
+        still running is stopped, and its confirmed events are still written and sent. A video
+        added without starting waits for `start`, so restricted zones can be drawn on it."""
         for running in self.sessions.values():
             running.stop.set()
         key = uuid4().hex[:12]
         session = Session(path)
+        if first is not None:
+            session.size = (first.shape[1], first.shape[0])
+            session.first = jpeg(first)
         self.sessions[key] = session
         while len(self.sessions) > KEEP_SESSIONS:
             old = self.sessions.pop(next(iter(self.sessions)))
             old.path.unlink(missing_ok=True)
-        threading.Thread(target=self.run, args=(session,), daemon=True).start()
+        if start:
+            self.start(session)
         return key
+
+    def start(
+        self,
+        session: Session,
+        zones: dict[str, list[list[float]]] | None = None,
+        measurement: dict[str, list[list[float]]] | None = None,
+    ) -> None:
+        """Begin processing; `zones` are restricted polygons in the video's own pixels and
+        `measurement` ground references ({"pixels", "ground_m"}) that turn on danger zones."""
+        if session.started:
+            raise ValueError("this video has already started")
+        if zones or measurement:
+            self.camera(session, zones or {}, measurement)  # refuse bad input before running
+        session.zones = zones or {}
+        session.measurement = measurement
+        session.started = True
+        threading.Thread(target=self.run, args=(session,), daemon=True).start()
+
+    def camera(
+        self,
+        session: Session,
+        zones: dict[str, list[list[float]]],
+        measurement: dict[str, list[list[float]]] | None = None,
+    ) -> CameraGeometry:
+        """Without a measurement the zones stay on the picture, so only restricted zones work;
+        with one the ground is mapped in metres and danger zones work too. A measurement from
+        an internet video is an estimate: nothing on that ground was measured."""
+        cfg: dict[str, Any] = {"image_size": list(session.size), "restricted_zones": zones}
+        if measurement:
+            cfg["reference_pixels"] = measurement["pixels"]
+            cfg["reference_ground_m"] = measurement["ground_m"]
+        return CameraGeometry.from_config(
+            cfg,
+            measurement is None,
+            min_spread=self.cfg["geometry"]["calibration_min_spread"],
+        )
 
     def run(self, session: Session) -> None:
         start = datetime.now(UTC)
-        pipeline = NodePipeline(self.cfg, self.detector, self.judge, None, CAMERA_ID, start)
+        camera = (
+            self.camera(session, session.zones, session.measurement)
+            if session.zones or session.measurement
+            else None
+        )
+        radii = self.cfg["geometry"]["danger_radius_m"]
+        pipeline = NodePipeline(self.cfg, self.detector, self.judge, camera, CAMERA_ID, start)
         evidence = EventEvidence(self.cfg, start, self.workdir / "events", self.delivery)
         capture = cv2.VideoCapture(str(session.path))
         source_fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
@@ -216,7 +387,7 @@ class Demo:
                     with self.lock:
                         result = pipeline.process(frame, t, index)
                     evidence.step(result, frame)
-                    img = draw(frame, result)
+                    img = draw(frame, result, zones=session.zones, camera=camera, radii=radii)
                     for c, out in zip(result.confirmations, result.outputs, strict=True):
                         # a merge repeats an open event; only new events and escalations alert
                         if out.kind == "merge":
@@ -300,7 +471,9 @@ def create_app(
         return {"hub": hub_link}
 
     @app.post("/videos")
-    def upload(file: UploadFile) -> dict[str, str]:
+    def upload(file: UploadFile, wait: bool = False) -> dict[str, Any]:
+        """`wait=true` keeps the video paused on its first picture until /start, so restricted
+        zones can be drawn on it first."""
         suffix = Path(file.filename or "video.mp4").suffix.lower() or ".mp4"
         path = workdir / f"{uuid4().hex}{suffix}"
         size = 0
@@ -313,12 +486,33 @@ def create_app(
                     raise HTTPException(413, "video larger than 512 MB")
                 out.write(chunk)
         capture = cv2.VideoCapture(str(path))
-        ok, _ = capture.read()
+        ok, first = capture.read()
         capture.release()
         if not ok:
             path.unlink(missing_ok=True)
             raise HTTPException(400, "not a video this machine can read")
-        return {"id": demo.add(path)}
+        key = demo.add(path, first, start=not wait)
+        width, height = demo.sessions[key].size
+        return {"id": key, "width": width, "height": height}
+
+    @app.get("/videos/{key}/first.jpg")
+    def first_picture(key: str) -> Response:
+        image = session(key).first
+        if image is None:
+            raise HTTPException(404, "no picture")
+        return Response(image, media_type="image/jpeg")
+
+    @app.post("/videos/{key}/start")
+    def start(key: str, request: StartRequest | None = None) -> dict[str, Any]:
+        """Start a video uploaded with wait=true, with restricted zones in its own pixels."""
+        s = session(key)
+        zones = request.zones if request else {}
+        measurement = request.measurement.model_dump() if request and request.measurement else None
+        try:
+            demo.start(s, {name.strip(): pts for name, pts in zones.items()}, measurement)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"started": True, "zones": list(s.zones), "measured": measurement is not None}
 
     @app.get("/videos/{key}/stream")
     def stream(key: str) -> StreamingResponse:
@@ -344,6 +538,8 @@ def create_app(
             "stopped": s.stop.is_set(),
             "error": s.error,
             "alerts": s.alerts,
+            "zones": list(s.zones),
+            "measured": s.measurement is not None,
         }
 
     @app.get("/videos/{key}/alerts/{n}.jpg")

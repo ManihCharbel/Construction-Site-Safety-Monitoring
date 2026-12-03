@@ -151,3 +151,118 @@ def test_draw_marks_unjudged_people_and_machines(cfg):
     assert frame.sum() == 0 and img.sum() > 0
     assert tuple(img[100, int(WORKER.x1)]) == demo.GREY
     assert tuple(img[150, int(TRUCK.x1)]) == demo.BLUE
+
+
+LOWER_HALF = [[0, 100], [199, 100], [199, 199], [0, 199]]
+
+
+def wait_done(client, key):
+    deadline = time.monotonic() + 30
+    while not (status := client.get(f"/videos/{key}/status").json())["done"]:
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    return status
+
+
+def test_a_video_can_wait_for_zones_and_then_alert_on_a_restricted_zone(tmp_path, cfg, monkeypatch):
+    if not demo.shutil.which("ffmpeg"):
+        ffmpeg = pytest.importorskip("imageio_ffmpeg")
+        monkeypatch.setenv("FFMPEG_BINARY", ffmpeg.get_ffmpeg_exe())
+    video = tmp_path / "clip.avi"
+    write_video(video)
+    app = demo.create_app(cfg, Detector(), Judge(), tmp_path / "work", realtime=False)
+    with TestClient(app) as client:
+        r = client.post("/videos?wait=true", files={"file": ("clip.avi", video.read_bytes())})
+        upload = r.json()
+        assert (upload["width"], upload["height"]) == (200, 200)
+        key = upload["id"]
+        first = client.get(f"/videos/{key}/first.jpg")
+        assert first.headers["content-type"] == "image/jpeg"
+        time.sleep(0.2)
+        assert client.get(f"/videos/{key}/status").json()["frames"] == 0  # paused until start
+
+        r = client.post(f"/videos/{key}/start", json={"zones": {"pit": LOWER_HALF}})
+        assert r.json() == {"started": True, "zones": ["pit"], "measured": False}
+        status = wait_done(client, key)
+        assert status["zones"] == ["pit"] and status["error"] is None
+        # the worker's feet (75, 170) stand inside the lower half
+        assert "in_restricted_zone" in [a["type"] for a in status["alerts"]]
+        assert client.post(f"/videos/{key}/start", json={}).status_code == 422
+
+
+def test_a_crossed_zone_is_refused_before_the_video_starts(tmp_path, cfg):
+    video = tmp_path / "clip.avi"
+    write_video(video)
+    with TestClient(demo.create_app(cfg, Detector(), Judge(), tmp_path / "work")) as client:
+        r = client.post("/videos?wait=true", files={"file": ("clip.avi", video.read_bytes())})
+        key = r.json()["id"]
+        bow_tie = [[0, 0], [199, 199], [199, 0], [0, 199]]
+        assert (
+            client.post(f"/videos/{key}/start", json={"zones": {"x": bow_tie}}).status_code == 422
+        )
+        assert client.get(f"/videos/{key}/status").json()["frames"] == 0
+
+
+def test_draw_shades_the_restricted_zone(cfg):
+    frame = np.full((200, 200, 3), 128, dtype=np.uint8)
+    result = demo.FrameResult(0.0, [], [], [], [], [], [], [], [])
+    plain = demo.draw(frame, result)
+    zoned = demo.draw(frame, result, zones={"pit": LOWER_HALF})
+    assert np.array_equal(plain[10, 10], zoned[10, 10])  # outside the zone: unchanged
+    assert not np.array_equal(plain[150, 100], zoned[150, 100])  # inside: tinted red
+
+
+# the lower half of the 200 x 200 picture is a 10 m x 10 m patch of ground
+MEASURED = {"pixels": LOWER_HALF, "ground_m": [[0, 10], [10, 10], [10, 0], [0, 0]]}
+
+
+def test_a_measured_ground_raises_a_danger_zone_alert_near_a_moving_machine(
+    tmp_path, cfg, monkeypatch
+):
+    if not demo.shutil.which("ffmpeg"):
+        ffmpeg = pytest.importorskip("imageio_ffmpeg")
+        monkeypatch.setenv("FFMPEG_BINARY", ffmpeg.get_ffmpeg_exe())
+    video = tmp_path / "clip.avi"
+    write_video(video)  # the picture brightens every frame, so the truck's box keeps changing
+    app = demo.create_app(cfg, Detector(), Judge(), tmp_path / "work", realtime=False)
+    with TestClient(app) as client:
+        r = client.post("/videos?wait=true", files={"file": ("clip.avi", video.read_bytes())})
+        key = r.json()["id"]
+        r = client.post(f"/videos/{key}/start", json={"measurement": MEASURED})
+        assert r.json() == {"started": True, "zones": [], "measured": True}
+        status = wait_done(client, key)
+        assert status["measured"] and status["error"] is None
+        # the worker's feet are about 4.5 m from the dump truck, inside its 5 m zone
+        assert "in_machine_danger_zone" in [a["type"] for a in status["alerts"]]
+
+
+def test_a_measurement_with_points_in_a_row_is_refused(tmp_path, cfg):
+    video = tmp_path / "clip.avi"
+    write_video(video)
+    with TestClient(demo.create_app(cfg, Detector(), Judge(), tmp_path / "work")) as client:
+        key = client.post(
+            "/videos?wait=true", files={"file": ("clip.avi", video.read_bytes())}
+        ).json()["id"]
+        in_a_row = {
+            "pixels": [[0, 100], [50, 100], [100, 100], [150, 100]],
+            "ground_m": [[0, 0], [1, 0], [2, 0], [3, 0]],
+        }
+        r = client.post(f"/videos/{key}/start", json={"measurement": in_a_row})
+        assert r.status_code == 422
+
+
+def test_danger_zone_is_drawn_as_a_ground_circle(cfg):
+    from edge_camera.geometry import CameraGeometry
+
+    camera = CameraGeometry.from_config(
+        {
+            "image_size": [200, 200],
+            "reference_pixels": MEASURED["pixels"],
+            "reference_ground_m": MEASURED["ground_m"],
+        },
+        min_spread=cfg["geometry"]["calibration_min_spread"],
+    )
+    outline = demo.ground_circle(camera, camera.position(Detector().detect(None, 0)[1]), 5.0)
+    assert len(outline) > 30
+    xs, ys = outline[:, 0], outline[:, 1]
+    assert xs.min() < 155 < xs.max() and ys.min() < 190 < ys.max()  # around the truck's foot

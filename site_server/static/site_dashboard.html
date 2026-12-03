@@ -301,6 +301,13 @@ h3{font-family:var(--display);text-transform:uppercase;letter-spacing:.05em;font
 
 footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
 
+[hidden]{display:none!important}
+/* zone drawing */
+.zone-canvas{border-radius:14px;overflow:hidden;background:#000;line-height:0}
+.zone-canvas canvas{width:100%;height:auto;display:block;cursor:crosshair;touch-action:none}
+.zone-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.zone-tools select,.zone-tools label input{background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:8px 12px}
+.zone-tools input{background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-width:160px}
 /* test a video */
 .drop{border:2px dashed var(--line);border-radius:18px;padding:48px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;transition:border-color .15s,background .15s}
 .drop:hover,.drop.over{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 6%,transparent)}
@@ -492,9 +499,50 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
         <div id="dropZone" class="drop">
           <input type="file" id="videoInput" accept="video/*" hidden>
           <svg width="54" height="54" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12-4 4m4-4 4 4" stroke="var(--brand)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="var(--ink-2)" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
-          <div class="drop-title">Drop a video here</div>
+          <div class="drop-title">Step 1 · Drop a video here</div>
           <div class="drop-sub">or <button class="linkish" id="pickVideo">choose a file</button> · MP4, MOV or AVI · up to 512 MB</div>
           <div class="drop-tip">Best results: workers fairly close to the camera, daylight, a fixed camera.</div>
+        </div>
+        <div id="zoneStep" hidden>
+          <h3>Step 2 · Zones <span class="a-meta" style="text-transform:none;letter-spacing:0;font-family:system-ui">(optional)</span></h3>
+          <div class="seg" id="zoneMode" style="margin:8px 0 6px">
+            <button data-v="zone" aria-pressed="true">Restricted zone</button>
+            <button data-v="measure" aria-pressed="false">Measure ground → danger zones</button>
+          </div>
+          <p class="a-meta" id="modeHelpZone" style="margin:4px 0 10px">Click the corners of the no-go area <b>on the ground</b>, at least 3. A worker whose <b>feet</b> stay inside it gets an alert.</p>
+          <p class="a-meta" id="modeHelpMeasure" style="margin:4px 0 10px" hidden>Find a <b>rectangle on the ground whose size you know</b> (a container, a parking space, a slab). Click its <b>4 corners in order, going around it</b>, and type its size. Then a circle appears around every <b>moving</b> machine (excavator 8 m, loader 6 m, truck 5 m…) and a worker inside it gets an alert.</p>
+          <div class="zone-canvas"><canvas id="zoneCanvas" aria-label="First picture of the video. Click to add points."></canvas></div>
+          <div class="zone-tools" id="zoneTools">
+            <input id="zoneName" value="No-go area" maxlength="40" aria-label="Zone name">
+            <button class="btn" id="zoneUndo">Undo point</button>
+            <button class="btn" id="zoneClear">Clear all</button>
+            <button class="btn" id="zoneAdd">Save zone, draw another</button>
+          </div>
+          <div class="zone-tools" id="measureTools" hidden>
+            <select id="measPreset" aria-label="Known object">
+              <option value="">Known object…</option>
+              <option value="12.2,2.44">40 ft shipping container · 12.2 × 2.44 m</option>
+              <option value="6.06,2.44">20 ft shipping container · 6.06 × 2.44 m</option>
+              <option value="5,2.5">Parking space · 5 × 2.5 m</option>
+              <option value="3,3">Square slab · 3 × 3 m</option>
+              <optgroup label="Machine footprint on the ground (typical, check the model)">
+                <option value="4.5,2.5">Excavator, 20 t tracks · 4.5 × 2.5 m</option>
+                <option value="2.3,1.6">Mini excavator, 3 t tracks · 2.3 × 1.6 m</option>
+                <option value="7,2.5">Wheel loader, mid size · 7 × 2.5 m</option>
+                <option value="8.5,2.5">Dump truck, 3 axle · 8.5 × 2.5 m</option>
+                <option value="5,3.2">Dozer, mid size · 5 × 3.2 m</option>
+              </optgroup>
+            </select>
+            <label class="a-meta">Side 1→2 <input id="measA" type="number" min="0.1" step="0.1" placeholder="m" style="width:80px"></label>
+            <label class="a-meta">Side 2→3 <input id="measB" type="number" min="0.1" step="0.1" placeholder="m" style="width:80px"></label>
+            <button class="btn" id="measUndo">Undo point</button>
+          </div>
+          <div class="zone-tools">
+            <span class="a-meta" id="zoneHint">Click at least 3 points on the picture.</span>
+            <span style="flex:1"></span>
+            <button class="btn" id="zoneSkip">Skip: helmets and vests only</button>
+            <button class="btn primary" id="zoneStart" disabled>Start with zone</button>
+          </div>
         </div>
         <div id="player" hidden>
           <div class="player-frame"><img id="liveFrame" alt="The video with what the model sees drawn on it"></div>
@@ -511,6 +559,8 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
             <span><i style="background:#e34948"></i>Something missing</span>
             <span><i style="background:#eda100"></i>Can't tell yet</span>
             <span><i style="background:#2a78d6"></i>Machine</span>
+            <span id="zoneLegend" hidden><i style="background:rgba(220,60,61,.45);outline:1px solid #dc3c3d"></i>Restricted zone</span>
+            <span id="dangerLegend" hidden><i style="background:rgba(251,179,21,.45);outline:1px solid #fbb315"></i>Danger zone of a moving machine (estimated metres)</span>
           </div>
         </div>
       </div>
@@ -1363,23 +1413,25 @@ async function uploadVideo(file) {
   const form = new FormData();
   form.append("file", file);
   try {
-    const r = await fetch("/demo/videos", {method: "POST", body: form});
+    const r = await fetch("/demo/videos?wait=true", {method: "POST", body: form});
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.detail || `upload failed (${r.status})`);
     Test.duration = null;
     videoDuration(file);
-    startTest(d.id);
+    showZoneStep(d);
   } catch (err) {
     toast("Could not test this video", " " + err.message);
   } finally {
     zone.classList.remove("busy");
-    title.textContent = "Drop a video here";
+    title.textContent = "Step 1 · Drop a video here";
     $("#videoInput").value = "";
   }
 }
-function startTest(id) {
+function startTest(id, zoneNames = []) {
   Test.id = id; Test.seen = 0;
-  $("#dropZone").hidden = true; $("#player").hidden = false;
+  $("#dropZone").hidden = true; $("#zoneStep").hidden = true; $("#player").hidden = false;
+  $("#zoneLegend").hidden = !zoneNames.length;
+  $("#dangerLegend").hidden = true;
   $("#stopVideo").hidden = false; $("#newVideo").hidden = true;
   $("#progressBar").style.width = "0";
   $("#liveFrame").src = `/demo/videos/${id}/stream`;
@@ -1401,7 +1453,7 @@ async function pollTest() {
   if (id !== Test.id) return;
   const pct = s.done ? 100 : Test.duration ? Math.min(99, s.video_seconds / Test.duration * 100) : 0;
   $("#progressBar").style.width = pct + "%";
-  $("#testStats").textContent = `${fmtClock(s.video_seconds)}${Test.duration ? " / " + fmtClock(Test.duration) : ""} · ${s.frames} pictures checked · ${s.fps} per second`;
+  $("#testStats").textContent = `${fmtClock(s.video_seconds)}${Test.duration ? " / " + fmtClock(Test.duration) : ""} · ${s.frames} pictures checked · ${s.fps} per second${s.zones && s.zones.length ? " · zones: " + s.zones.join(", ") : ""}`;
   const state = $("#testState");
   if (s.error) { state.className = "tag urgent"; state.textContent = "Error: " + s.error; }
   else if (s.done) { state.className = "tag sent"; state.textContent = s.stopped ? "■ Stopped" : "✓ Finished"; }
@@ -1427,6 +1479,168 @@ async function pollTest() {
     setTimeout(() => DataSource.live && refresh(), 4000);
   }
 }
+
+/* Restricted zones drawn on the first picture; points are kept in the video's own pixels. */
+const Zone = {id: null, w: 0, h: 0, img: null, done: [], cur: [], mode: "zone", meas: []};
+function showZoneStep(upload) {
+  Object.assign(Zone, {id: upload.id, w: upload.width, h: upload.height, done: [], cur: [], meas: [], img: new Image()});
+  $("#zoneName").value = "No-go area";
+  $("#measA").value = ""; $("#measB").value = ""; $("#measPreset").value = "";
+  setZoneMode("zone");
+  $("#dropZone").hidden = true; $("#zoneStep").hidden = false;
+  Zone.img.onload = () => { const c = $("#zoneCanvas"); c.width = Zone.img.naturalWidth; c.height = Zone.img.naturalHeight; drawZoneCanvas(); };
+  Zone.img.src = `/demo/videos/${upload.id}/first.jpg`;
+  drawZoneCanvas();
+}
+function zoneScale() { return Zone.img && Zone.img.naturalWidth ? Zone.img.naturalWidth / Zone.w : 1; }
+function drawZoneCanvas() {
+  const c = $("#zoneCanvas"), g = c.getContext("2d"), k = zoneScale();
+  if (!Zone.img || !Zone.img.complete || !c.width) return updateZoneButtons();
+  g.drawImage(Zone.img, 0, 0, c.width, c.height);
+  const lw = Math.max(2, c.width / 400);
+  for (const z of Zone.done) {
+    g.beginPath(); z.pts.forEach(([x, y], i) => i ? g.lineTo(x * k, y * k) : g.moveTo(x * k, y * k)); g.closePath();
+    g.fillStyle = "rgba(220,60,61,.28)"; g.fill();
+    g.strokeStyle = "#dc3c3d"; g.lineWidth = lw; g.setLineDash([]); g.stroke();
+    const [lx, ly] = [Math.min(...z.pts.map(p => p[0])) * k, Math.min(...z.pts.map(p => p[1])) * k];
+    const label = "RESTRICTED: " + z.name;
+    g.font = `bold ${Math.round(c.width / 60)}px system-ui`;
+    const tw = g.measureText(label).width;
+    g.fillStyle = "#dc3c3d"; g.fillRect(lx, ly, tw + 12, c.width / 40);
+    g.fillStyle = "#fff"; g.fillText(label, lx + 6, ly + c.width / 55);
+  }
+  const pts = Zone.cur.map(([x, y]) => [x * k, y * k]);
+  if (pts.length) {
+    g.strokeStyle = "#ffd200"; g.lineWidth = lw;
+    g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.setLineDash([]); g.stroke();
+    if (pts.length >= 3) {
+      g.beginPath(); g.moveTo(...pts[pts.length - 1]); g.lineTo(...pts[0]); g.setLineDash([8, 6]); g.stroke(); g.setLineDash([]);
+      g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+      g.fillStyle = "rgba(255,210,0,.18)"; g.fill();
+    }
+    g.font = `bold ${Math.round(c.width / 55)}px system-ui`;
+    pts.forEach(([x, y], i) => {
+      g.beginPath(); g.arc(x, y, lw * 2.5, 0, Math.PI * 2); g.fillStyle = "#ffd200"; g.fill();
+      g.lineWidth = lw * 1.5; g.strokeStyle = "#000"; g.strokeText(String(i + 1), x + lw * 3, y - lw * 3);
+      g.fillStyle = "#ffd200"; g.fillText(String(i + 1), x + lw * 3, y - lw * 3); g.lineWidth = lw;
+    });
+  }
+  drawMeasurement(g, c, k, lw);
+  updateZoneButtons();
+}
+function measureSizes() {
+  const a = parseFloat($("#measA").value), b = parseFloat($("#measB").value);
+  return a > 0 && b > 0 ? [a, b] : null;
+}
+function measurementReady() { return Zone.meas.length === 4 && measureSizes() !== null; }
+function drawMeasurement(g, c, k, lw) {
+  const pts = Zone.meas.map(([x, y]) => [x * k, y * k]);
+  if (!pts.length) return;
+  const cyan = "#22d3ee";
+  g.strokeStyle = cyan; g.lineWidth = lw; g.setLineDash([]);
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  if (pts.length === 4) g.closePath();
+  g.stroke();
+  if (pts.length === 4) { g.fillStyle = "rgba(34,211,238,.15)"; g.fill(); }
+  const sizes = measureSizes();
+  g.font = `bold ${Math.round(c.width / 60)}px system-ui`;
+  if (sizes) [[0, 1, sizes[0]], [1, 2, sizes[1]], [2, 3, sizes[0]], [3, 0, sizes[1]]].forEach(([i, j, m]) => {
+    if (!pts[i] || !pts[j]) return;
+    const mx = (pts[i][0] + pts[j][0]) / 2, my = (pts[i][1] + pts[j][1]) / 2, label = `${m} m`;
+    const tw = g.measureText(label).width;
+    g.fillStyle = "rgba(0,0,0,.7)"; g.fillRect(mx - tw / 2 - 5, my - c.width / 70, tw + 10, c.width / 45);
+    g.fillStyle = cyan; g.fillText(label, mx - tw / 2, my + c.width / 160);
+  });
+  pts.forEach(([x, y], i) => {
+    g.beginPath(); g.arc(x, y, lw * 2.5, 0, Math.PI * 2); g.fillStyle = cyan; g.fill();
+    g.lineWidth = lw * 1.5; g.strokeStyle = "#000"; g.strokeText(String(i + 1), x + lw * 3, y - lw * 3);
+    g.fillStyle = cyan; g.fillText(String(i + 1), x + lw * 3, y - lw * 3); g.lineWidth = lw;
+  });
+}
+function setZoneMode(mode) {
+  Zone.mode = mode;
+  $("#zoneMode").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === mode));
+  $("#zoneTools").hidden = mode !== "zone"; $("#modeHelpZone").hidden = mode !== "zone";
+  $("#measureTools").hidden = mode !== "measure"; $("#modeHelpMeasure").hidden = mode !== "measure";
+  updateZoneButtons();
+}
+function updateZoneButtons() {
+  const ready = Zone.done.length + (Zone.cur.length >= 3 ? 1 : 0);
+  const measured = measurementReady();
+  $("#zoneStart").disabled = !ready && !measured;
+  const parts = [];
+  if (ready) parts.push(ready > 1 ? `${ready} zones` : "zone");
+  if (measured) parts.push("danger zones");
+  $("#zoneStart").textContent = parts.length ? `Start with ${parts.join(" + ")}` : "Start with zone";
+  $("#measUndo").disabled = !Zone.meas.length;
+  if (Zone.mode === "measure") {
+    $("#zoneHint").textContent = Zone.meas.length < 4
+      ? `Click corner ${Zone.meas.length + 1} of 4 (going around the rectangle).`
+      : measureSizes() ? "Ground measured. Danger zones will show around moving machines." : "Now type the two side lengths in metres, or pick a known object.";
+    return;
+  }
+  $("#zoneAdd").disabled = Zone.cur.length < 3;
+  $("#zoneUndo").disabled = !Zone.cur.length;
+  $("#zoneHint").textContent = Zone.cur.length === 0
+    ? (Zone.done.length ? `${Zone.done.length} zone${Zone.done.length > 1 ? "s" : ""} saved. Draw another or press Start.` : "Click at least 3 points on the picture.")
+    : Zone.cur.length < 3 ? `${3 - Zone.cur.length} more point${Zone.cur.length === 2 ? "" : "s"} needed.` : "Good. Add more corners, or press Start.";
+}
+function zoneName() {
+  let base = $("#zoneName").value.trim() || "No-go area", name = base, n = 2;
+  while (Zone.done.some(z => z.name === name)) name = `${base} ${n++}`;
+  return name;
+}
+function saveCurrentZone() {
+  if (Zone.cur.length < 3) return;
+  Zone.done.push({name: zoneName(), pts: Zone.cur});
+  Zone.cur = [];
+  drawZoneCanvas();
+}
+async function startWithZones(zones, measurement = null) {
+  const body = measurement ? {zones, measurement} : {zones};
+  const r = await fetch(`/demo/videos/${Zone.id}/start`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const why = typeof d.detail === "string" ? d.detail : "the zone is not valid";
+    toast(measurement ? "Not accepted" : "Zone not accepted",
+      measurement ? ` ${why}. Check the zone's sides do not cross and the 4 measuring corners form a real rectangle, not a line.` : ` ${why}. Make sure its sides do not cross, then try again.`);
+    return;
+  }
+  startTest(Zone.id, d.zones || []);
+  $("#dangerLegend").hidden = !d.measured;
+}
+function initZoneControls() {
+  const c = $("#zoneCanvas");
+  c.addEventListener("click", ev => {
+    if (!Zone.img || !Zone.img.naturalWidth) return;
+    const r = c.getBoundingClientRect(), k = zoneScale();
+    const x = (ev.clientX - r.left) * c.width / r.width / k, y = (ev.clientY - r.top) * c.height / r.height / k;
+    const point = [Math.max(0, Math.min(Zone.w - 1, x)), Math.max(0, Math.min(Zone.h - 1, y))];
+    if (Zone.mode === "measure") { if (Zone.meas.length < 4) Zone.meas.push(point); }
+    else Zone.cur.push(point);
+    drawZoneCanvas();
+  });
+  $("#zoneUndo").addEventListener("click", () => { Zone.cur.pop(); drawZoneCanvas(); });
+  $("#zoneClear").addEventListener("click", () => { Zone.cur = []; Zone.done = []; drawZoneCanvas(); });
+  $("#measUndo").addEventListener("click", () => { Zone.meas.pop(); drawZoneCanvas(); });
+  $("#zoneMode").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) setZoneMode(b.dataset.v); });
+  $("#measPreset").addEventListener("change", ev => {
+    if (!ev.target.value) return;
+    const [a, b] = ev.target.value.split(","); $("#measA").value = a; $("#measB").value = b; drawZoneCanvas();
+  });
+  ["#measA", "#measB"].forEach(id => $(id).addEventListener("input", () => { $("#measPreset").value = ""; drawZoneCanvas(); }));
+  $("#zoneAdd").addEventListener("click", saveCurrentZone);
+  $("#zoneSkip").addEventListener("click", () => startWithZones({}));
+  $("#zoneStart").addEventListener("click", () => {
+    saveCurrentZone();
+    let measurement = null;
+    if (measurementReady()) {
+      const [a, b] = measureSizes();
+      measurement = {pixels: Zone.meas.map(([x, y]) => [Math.round(x), Math.round(y)]), ground_m: [[0, 0], [a, 0], [a, b], [0, b]]};
+    }
+    startWithZones(Object.fromEntries(Zone.done.map(z => [z.name, z.pts.map(([x, y]) => [Math.round(x), Math.round(y)])])), measurement);
+  });
+}
 async function openTestAlert(eventId) {
   if (!DataSource.events.some(e => e.id === eventId) && DataSource.live) await refresh();
   if (DataSource.events.some(e => e.id === eventId)) openAlert(eventId);
@@ -1443,7 +1657,7 @@ function initTestControls() {
   $("#newVideo").addEventListener("click", () => {
     Test.id = null; clearInterval(Test.timer);
     $("#liveFrame").removeAttribute("src");
-    $("#player").hidden = true; $("#dropZone").hidden = false;
+    $("#player").hidden = true; $("#zoneStep").hidden = true; $("#dropZone").hidden = false;
     $("#testAlerts").innerHTML = `<div class="empty">Upload a video to start.</div>`;
     $("#testCount").textContent = "0";
   });
@@ -1482,6 +1696,7 @@ async function refresh() {
   }
   applyMode(); fillCameraFilter(); renderAll();
   initTestControls();
+  initZoneControls();
   await initTest();
   const linked = location.hash.slice(1);
   if (document.getElementById("view-" + linked)) showView(linked);
