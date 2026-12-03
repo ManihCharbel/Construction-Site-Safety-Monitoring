@@ -47,6 +47,21 @@ New-NetFirewallRule -DisplayName "SiteSafe dashboard" -Direction Inbound -Protoc
 
 On macOS, click **Allow** when it asks about incoming connections.
 
+## Test a video from the dashboard (no Pi needed)
+
+The **Test a video** tab (`/site#test`) lets anyone upload a video in the browser. The model runs on
+the laptop, the video plays with every detection drawn on it, and each confirmed problem becomes a
+normal alert in the Alerts tab, with three photos and a clip. It needs the models on the laptop:
+
+```bash
+.venv/Scripts/python -m scripts.fetch_release --only node      # macOS/Linux: .venv/bin/python
+```
+
+`start_dashboard.ps1` turns the tab on when the models are there; the Pi can send alerts at the
+same time. On macOS or Linux start it with
+`.venv/bin/pip install -q -e ".[demo]" && .venv/bin/python -m demo --host 0.0.0.0 --hub-data data/hub`.
+Uploaded videos stay on the laptop and are deleted when it stops.
+
 ## 3. Pi: get the code and the models
 
 On the Pi (**64-bit** Raspberry Pi OS Lite, see [Pi setup](pi-setup.md)):

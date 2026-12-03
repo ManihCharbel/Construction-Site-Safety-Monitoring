@@ -301,6 +301,22 @@ h3{font-family:var(--display);text-transform:uppercase;letter-spacing:.05em;font
 
 footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
 
+/* test a video */
+.drop{border:2px dashed var(--line);border-radius:18px;padding:48px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 6%,transparent)}
+.drop-title{font-family:var(--display);text-transform:uppercase;font-size:22px;letter-spacing:.03em}
+.drop-sub{color:var(--ink-2)}
+.drop-tip{color:var(--ink-3);font-size:12.5px;margin-top:6px}
+.drop.busy{pointer-events:none;opacity:.6}
+.player-frame{border-radius:14px;overflow:hidden;background:#000;aspect-ratio:16/9;display:grid;place-items:center}
+.player-frame img{width:100%;height:100%;object-fit:contain;display:block}
+.progress{height:6px;border-radius:3px;background:var(--surface-2);margin-top:10px;overflow:hidden}
+.progress div{height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand-2));transition:width .4s}
+.player-bar{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.test-alert{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);text-align:left;width:100%;cursor:pointer}
+.test-alert:hover{border-color:var(--ink-3)}
+.test-alert img{width:72px;height:72px;object-fit:cover;border-radius:10px;display:block;background:#000}
+
 /* hero + plain number column on its right */
 .top-row{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;margin-bottom:18px;align-items:stretch}
 .top-row .hero{margin-bottom:0}
@@ -352,6 +368,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
 
 <nav class="tabs" role="tablist">
   <button class="tab" role="tab" data-view="overview" aria-selected="true">Overview</button>
+  <button class="tab" role="tab" data-view="test">Test a video</button>
   <button class="tab" role="tab" data-view="alerts">Alerts <span class="badge" id="badgeNew"></span></button>
   <button class="tab" role="tab" data-view="cameras">Cameras <span class="badge" id="badgeCam"></span></button>
   <button class="tab" role="tab" data-view="phone">Phone alerts</button>
@@ -456,6 +473,50 @@ footer{border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
       <div class="card">
         <div class="card-head"><div><h3>Alerts by camera, last 7 days</h3><p>Where problems happen most</p></div></div>
         <div class="chart" id="camChart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TEST A VIDEO ============ -->
+  <section class="view" id="view-test">
+    <h2>Test a video</h2>
+    <p class="sub">Upload any construction video. The same AI model as the cameras checks it on this computer, live. Every problem it confirms becomes a real alert with photos and a clip.</p>
+
+    <div class="card empty" id="testUnavailable" hidden>
+      <b>Video testing is not switched on.</b><br>
+      It needs the AI models on this computer. Start the dashboard with <code>scripts\start_dashboard.ps1</code> after downloading the models (<code>python -m scripts.fetch_release --only node</code>).
+    </div>
+
+    <div class="grid g-2" id="testArea">
+      <div class="card">
+        <div id="dropZone" class="drop">
+          <input type="file" id="videoInput" accept="video/*" hidden>
+          <svg width="54" height="54" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0-12-4 4m4-4 4 4" stroke="var(--brand)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="var(--ink-2)" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+          <div class="drop-title">Drop a video here</div>
+          <div class="drop-sub">or <button class="linkish" id="pickVideo">choose a file</button> · MP4, MOV or AVI · up to 512 MB</div>
+          <div class="drop-tip">Best results: workers fairly close to the camera, daylight, a fixed camera.</div>
+        </div>
+        <div id="player" hidden>
+          <div class="player-frame"><img id="liveFrame" alt="The video with what the model sees drawn on it"></div>
+          <div class="progress"><div id="progressBar"></div></div>
+          <div class="player-bar">
+            <span id="testState" class="tag new">Starting…</span>
+            <span class="a-meta num" id="testStats"></span>
+            <span style="flex:1"></span>
+            <button class="btn" id="stopVideo">Stop</button>
+            <button class="btn primary" id="newVideo" hidden>Test another video</button>
+          </div>
+          <div class="legend" style="margin:10px 0 0">
+            <span><i style="background:#1baf7a"></i>Wearing helmet and vest</span>
+            <span><i style="background:#e34948"></i>Something missing</span>
+            <span><i style="background:#eda100"></i>Can't tell yet</span>
+            <span><i style="background:#2a78d6"></i>Machine</span>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="align-self:start">
+        <div class="card-head"><div><h3>Problems found</h3><p>Confirmed by the model, in this video</p></div><span class="tag new num" id="testCount">0</span></div>
+        <div class="alerts" id="testAlerts"><div class="empty">Upload a video to start.</div></div>
       </div>
     </div>
   </section>
@@ -715,7 +776,9 @@ function LiveSource() {
         photos: e.photos, clip: e.clip, clipReady: e.clip_ready, seed: 0,
       })).sort((a, b) => a.time - b.time);
       const seen = new Map(d.cameras.map(c => [c.id, c]));
-      src.events.forEach(e => { if (!seen.has(e.camera)) seen.set(e.camera, {id: e.camera, last_seen: null, online: false}); });
+      // Uploaded test videos are not a camera, so they never count as one being offline.
+      src.events.forEach(e => { if (!seen.has(e.camera) && e.camera !== UPLOAD_CAMERA) seen.set(e.camera, {id: e.camera, last_seen: null, online: false}); });
+      seen.delete(UPLOAD_CAMERA);
       src.cameras = [...seen.values()].sort((a, b) => a.id.localeCompare(b.id)).map((c, i) => ({
         id: c.id, name: c.id, zones: [], machine: null, seed: i + 1,
         status: c.online ? "online" : "offline",
@@ -757,7 +820,8 @@ function ago(t) {
 }
 const minsWaiting = e => (Date.now() - e.time) / 60e3;
 const isOverdue = e => e.status === "new" && minsWaiting(e) >= OVERDUE_MINUTES;
-const camName = id => DataSource.camera(id)?.name ?? id;
+const UPLOAD_CAMERA = "upload";  // the camera name the video test uses (demo/app.py)
+const camName = id => id === UPLOAD_CAMERA ? "Uploaded video" : DataSource.camera(id)?.name ?? id;
 
 const ICON_URGENT = '<svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 11 10H1z" fill="currentColor"/></svg>';
 const ICON_STD = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="var(--warning)"/></svg>';
@@ -1272,6 +1336,123 @@ try { const t = localStorage.getItem("site-theme"); if (t) document.documentElem
 function tick() {
   $("#clock").textContent = new Date().toLocaleString([], {weekday:"short", hour:"2-digit", minute:"2-digit", second:"2-digit"});
 }
+/* ======================================================================
+   TEST A VIDEO
+   Runs on this computer through /demo (python -m demo); each confirmed
+   problem is also delivered to the hub as a normal event.
+   ====================================================================== */
+const Test = {id: null, timer: null, seen: 0, duration: null};
+const fmtClock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+async function initTest() {
+  let ok = false;
+  try { ok = (await fetch("/demo/settings", {cache: "no-store"})).ok; } catch {}
+  $("#testUnavailable").hidden = ok;
+  $("#testArea").hidden = !ok;
+}
+function videoDuration(file) {
+  const v = document.createElement("video");
+  v.preload = "metadata";
+  v.onloadedmetadata = () => { if (isFinite(v.duration)) Test.duration = v.duration; URL.revokeObjectURL(v.src); };
+  v.src = URL.createObjectURL(file);
+}
+async function uploadVideo(file) {
+  if (!file) return;
+  const zone = $("#dropZone"), title = zone.querySelector(".drop-title");
+  zone.classList.add("busy");
+  title.textContent = `Uploading ${file.name}…`;
+  const form = new FormData();
+  form.append("file", file);
+  try {
+    const r = await fetch("/demo/videos", {method: "POST", body: form});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || `upload failed (${r.status})`);
+    Test.duration = null;
+    videoDuration(file);
+    startTest(d.id);
+  } catch (err) {
+    toast("Could not test this video", " " + err.message);
+  } finally {
+    zone.classList.remove("busy");
+    title.textContent = "Drop a video here";
+    $("#videoInput").value = "";
+  }
+}
+function startTest(id) {
+  Test.id = id; Test.seen = 0;
+  $("#dropZone").hidden = true; $("#player").hidden = false;
+  $("#stopVideo").hidden = false; $("#newVideo").hidden = true;
+  $("#progressBar").style.width = "0";
+  $("#liveFrame").src = `/demo/videos/${id}/stream`;
+  $("#testAlerts").innerHTML = `<div class="empty">Watching… problems appear here once the model is sure (seen in 4 of 5 checks).</div>`;
+  $("#testCount").textContent = "0";
+  clearInterval(Test.timer);
+  Test.timer = setInterval(pollTest, 1000);
+  pollTest();
+}
+async function pollTest() {
+  const id = Test.id;
+  if (!id) return;
+  let s;
+  try {
+    const r = await fetch(`/demo/videos/${id}/status`, {cache: "no-store"});
+    if (!r.ok) return;
+    s = await r.json();
+  } catch { return; }
+  if (id !== Test.id) return;
+  const pct = s.done ? 100 : Test.duration ? Math.min(99, s.video_seconds / Test.duration * 100) : 0;
+  $("#progressBar").style.width = pct + "%";
+  $("#testStats").textContent = `${fmtClock(s.video_seconds)}${Test.duration ? " / " + fmtClock(Test.duration) : ""} · ${s.frames} pictures checked · ${s.fps} per second`;
+  const state = $("#testState");
+  if (s.error) { state.className = "tag urgent"; state.textContent = "Error: " + s.error; }
+  else if (s.done) { state.className = "tag sent"; state.textContent = s.stopped ? "■ Stopped" : "✓ Finished"; }
+  else { state.className = "tag new"; state.textContent = s.stopped ? "Stopping… saving the last clips" : "● Checking…"; }
+
+  if (s.alerts.length !== Test.seen) {
+    s.alerts.slice(Test.seen).forEach(a => toast(`Problem found: ${TYPES[a.type]?.label ?? a.type}`, ` at ${fmtClock(a.time)} in the video`));
+    Test.seen = s.alerts.length;
+    $("#testCount").textContent = s.alerts.length;
+    $("#testAlerts").innerHTML = s.alerts.map((a, n) => ({a, n})).reverse().map(({a, n}) => `
+      <button class="test-alert" data-event="${esc(a.event_id)}">
+        <img alt="" src="/demo/videos/${id}/alerts/${n}.jpg">
+        <div style="min-width:0"><div class="a-title">${esc(TYPES[a.type]?.label ?? a.type)} ${sevTag(a.severity)}</div>
+        <div class="a-meta">At ${fmtClock(a.time)} in the video${a.kind === "new" ? "" : " · still happening, raised again"}</div></div>
+        <span class="linkish">Open →</span>
+      </button>`).join("");
+    setTimeout(() => DataSource.live && refresh(), 4000);
+  }
+  if (s.done) {
+    clearInterval(Test.timer);
+    $("#stopVideo").hidden = true; $("#newVideo").hidden = false;
+    if (!s.alerts.length) $("#testAlerts").innerHTML = `<div class="empty">No problems confirmed in this video. Workers may be too far away, or everyone wears a helmet and vest.</div>`;
+    setTimeout(() => DataSource.live && refresh(), 4000);
+  }
+}
+async function openTestAlert(eventId) {
+  if (!DataSource.events.some(e => e.id === eventId) && DataSource.live) await refresh();
+  if (DataSource.events.some(e => e.id === eventId)) openAlert(eventId);
+  else toast("Almost ready", " The photos and clip are still being saved. Try again in a few seconds.");
+}
+function initTestControls() {
+  const zone = $("#dropZone"), input = $("#videoInput");
+  zone.addEventListener("click", () => input.click());
+  input.addEventListener("change", () => uploadVideo(input.files[0]));
+  ["dragenter", "dragover"].forEach(t => zone.addEventListener(t, ev => { ev.preventDefault(); zone.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => zone.addEventListener(t, ev => { ev.preventDefault(); zone.classList.remove("over"); }));
+  zone.addEventListener("drop", ev => uploadVideo(ev.dataTransfer.files[0]));
+  $("#stopVideo").addEventListener("click", () => Test.id && fetch(`/demo/videos/${Test.id}/stop`, {method: "POST"}));
+  $("#newVideo").addEventListener("click", () => {
+    Test.id = null; clearInterval(Test.timer);
+    $("#liveFrame").removeAttribute("src");
+    $("#player").hidden = true; $("#dropZone").hidden = false;
+    $("#testAlerts").innerHTML = `<div class="empty">Upload a video to start.</div>`;
+    $("#testCount").textContent = "0";
+  });
+  $("#testAlerts").addEventListener("click", ev => {
+    const b = ev.target.closest("[data-event]");
+    if (b) openTestAlert(b.dataset.event);
+  });
+}
+
 function applyMode() {
   const live = DataSource.live;
   $("#modePill").innerHTML = live ? '<span class="dot"></span>Live data' : '<span class="dot warn"></span>Sample data';
@@ -1300,6 +1481,10 @@ async function refresh() {
     try { await live.load(); DataSource = live; } catch { /* no hub: keep sample data */ }
   }
   applyMode(); fillCameraFilter(); renderAll();
+  initTestControls();
+  await initTest();
+  const linked = location.hash.slice(1);
+  if (document.getElementById("view-" + linked)) showView(linked);
   setInterval(() => DataSource.live ? refresh() : (renderAll(), openId && openAlert(openId)), DataSource.live ? 10000 : 30000);
 })();
 </script>

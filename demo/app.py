@@ -404,7 +404,7 @@ def main(argv: list[str] | None = None) -> None:
     demo_app = create_app(cfg, detector, judge, hub_url=local, hub_link="")
     app.mount("/demo", demo_app)
     # the address alone opens the officer dashboard; the hub's own pages stay where they are
-    app.router.routes.insert(0, Route("/", lambda request: RedirectResponse("/demo/")))
+    app.router.routes.insert(0, Route("/", lambda request: RedirectResponse("/site")))
     hub_lifespan = app.router.lifespan_context
 
     @asynccontextmanager
@@ -415,7 +415,7 @@ def main(argv: list[str] | None = None) -> None:
 
     app.router.lifespan_context = lifespan
     url = f"http://{args.host}:{args.port}"
-    print(f"Officer dashboard: {url}   Event history: {url}/history")
+    print(f"Officer dashboard: {url}/site   Upload page: {url}/demo/")
     if not args.no_browser:
         threading.Timer(2.0, webbrowser.open, (url,)).start()
     uvicorn.run(app, host=args.host, port=args.port)
