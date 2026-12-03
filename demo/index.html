@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safety officer dashboard</title>
+<style>
+  :root {
+    --surface: #f6f5f2; --card: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --line: #e4e3df;
+    --accent: #2a78d6; --good: #1baf7a; --bad: #e34948; --warn: #eda100; --muted: #8a8984;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #141413; --card: #1f1f1e; --ink: #f0efec; --ink-2: #c3c2b7; --line: #34342f;
+      --accent: #3987e5; --good: #199e70; --bad: #e66767; --warn: #c98500; --muted: #8a8984;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 20px;
+           background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  .pill { font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
+          background: var(--line); color: var(--ink-2); }
+  .pill.live { background: var(--bad); color: #fff; }
+  .spacer { flex: 1; }
+  .counts { display: flex; gap: 14px; color: var(--ink-2); }
+  .counts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  label.load { background: var(--accent); color: #fff; border-radius: 6px; padding: 6px 14px;
+               cursor: pointer; font-weight: 600; }
+  label.load input { display: none; }
+  .stop { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 6px 14px;
+          cursor: pointer; background: var(--line); color: var(--ink); }
+  main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px;
+         padding: 16px 20px 28px; max-width: 1600px; margin: 0 auto; align-items: start; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .panel h2 { font-size: 13px; margin: 0 0 10px; color: var(--ink-2); font-weight: 600;
+              text-transform: uppercase; letter-spacing: .04em; }
+  .panel h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .camera { position: sticky; top: 12px; }
+  .feed { background: #000; border-radius: 8px; aspect-ratio: 16 / 9; display: flex;
+          align-items: center; justify-content: center; overflow: hidden; }
+  .feed img { width: 100%; height: 100%; object-fit: contain; }
+  .feed .empty { color: #c3c2b7; text-align: center; padding: 20px; }
+  .meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--ink-2); margin-top: 8px; }
+  .meta b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--ink-2); margin-top: 8px; font-size: 13px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .cards { display: grid; gap: 10px; }
+  .vcard { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px;
+           background: var(--card); overflow: hidden; }
+  .vcard.urgent { border-left-color: var(--bad); }
+  .vcard.open { border-color: var(--accent); border-left-width: 4px; }
+  .vhead { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center;
+           padding: 10px 12px; background: none; border: 0; color: inherit; font: inherit;
+           text-align: left; cursor: pointer; }
+  .vhead:hover { background: var(--surface); }
+  .vhead .type { font-weight: 700; font-size: 15px; }
+  .vhead .when { color: var(--ink-2); font-size: 12px; }
+  .vhead .right { grid-row: 1 / span 2; grid-column: 2; display: flex; flex-direction: column;
+                  align-items: flex-end; gap: 4px; }
+  .vhead .chev { color: var(--ink-2); font-size: 12px; }
+  .sev { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
+  .sev.urgent { background: var(--bad); color: #fff; }
+  .sev.standard { background: var(--warn); color: #111; }
+  .state { font-size: 12px; font-weight: 600; }
+  .vbody { padding: 0 12px 12px; }
+  .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .photos figure { margin: 0; }
+  .photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px;
+                background: var(--line); display: block; }
+  .photos figcaption { font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+  .clip { margin-top: 10px; }
+  .clip video { width: 100%; border-radius: 6px; background: #000; display: block; }
+  .clip .wait { color: var(--ink-2); padding: 18px; text-align: center; background: var(--line);
+                border-radius: 6px; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+  .actions button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 8px 16px;
+                    cursor: pointer; }
+  .confirm { background: var(--bad); color: #fff; }
+  .dismiss { background: var(--line); color: var(--ink); }
+  .reviewed { font-weight: 600; }
+  .placeholder { color: var(--ink-2); text-align: center; padding: 30px 10px; }
+  .error { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Safety officer dashboard</h1>
+  <span id="live" class="pill">Idle</span>
+  <span class="spacer"></span>
+  <div class="counts">
+    <span>Violations <b id="na">0</b></span>
+    <span>Urgent <b id="nu">0</b></span>
+    <span>To review <b id="nr">0</b></span>
+  </div>
+  <button id="stop" class="stop" type="button" hidden>&#9632; Stop video</button>
+  <label class="load">Load video<input id="file" type="file" accept="video/*"></label>
+</header>
+
+<main>
+  <section class="panel camera">
+    <h2>Camera <span id="msg"></span></h2>
+    <div class="feed" id="feed"><div class="empty">Load a construction video to start the camera feed.</div></div>
+    <div class="meta">
+      <span>Video time <b id="t">0.0 s</b></span>
+      <span>Frames checked <b id="n">0</b></span>
+      <span>Speed <b id="fps">0.0</b> frames/s</span>
+    </div>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--good)"></span>Helmet and vest worn</span>
+      <span><span class="sw" style="background:var(--bad)"></span>Missing</span>
+      <span><span class="sw" style="background:var(--warn)"></span>Can't tell yet</span>
+      <span><span class="sw" style="background:var(--muted)"></span>Not judged</span>
+      <span><span class="sw" style="background:var(--accent)"></span>Machine</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Violations <span>· click one to see its photos and clip</span></h2>
+    <div class="cards" id="cards"><p class="placeholder">None yet.</p></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const PHOTOS = [["first_photo", "First seen"], ["clearest_photo", "Clearest"], ["last_photo", "Last seen"]];
+const STATE = { new: "To review", confirmed: "Confirmed", false_alarm: "False alarm" };
+const STATE_COLOUR = { new: "var(--warn)", confirmed: "var(--bad)", false_alarm: "var(--ink-2)" };
+let hub = null, poll = null, session = null, events = [];
+
+fetch("settings").then((r) => r.json()).then((s) => { hub = s.hub; });
+
+const pretty = (type) => type.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+const base = (ev) => `${hub}/events/${encodeURIComponent(ev.alert.event_id)}`;
+const fileUrl = (ev, name) => `${base(ev)}/files/${encodeURIComponent(name)}`;
+const snapUrl = (ev) => `videos/${session}/alerts/${ev.n}.jpg`;
+const complete = (ev) => hub === null || (ev.meta && !ev.meta.clip_pending);
+
+$("file").addEventListener("change", async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  clearInterval(poll);
+  $("msg").textContent = "· uploading…";
+  $("msg").className = "";
+  const body = new FormData();
+  body.append("file", file);
+  try {
+    const r = await fetch("videos", { method: "POST", body });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || r.statusText);
+    start(data.id, file.name);
+  } catch (err) {
+    $("msg").textContent = `· ${err.message}`;
+    $("msg").className = "error";
+  }
+  $("file").value = "";
+});
+
+$("stop").addEventListener("click", async () => {
+  $("stop").disabled = true;
+  await fetch(`videos/${session}/stop`, { method: "POST" });
+});
+
+function start(id, name) {
+  session = id;
+  events = [];
+  $("cards").innerHTML = '<p class="placeholder">None yet.</p>';
+  counts();
+  $("msg").textContent = `· ${name}`;
+  $("live").textContent = "Live";
+  $("live").className = "pill live";
+  $("stop").hidden = false;
+  $("stop").disabled = false;
+  const img = document.createElement("img");
+  img.alt = "Camera feed with detections";
+  img.src = `videos/${id}/stream`;
+  $("feed").replaceChildren(img);
+  poll = setInterval(tick, 700);
+}
+
+async function tick() {
+  const s = await (await fetch(`videos/${session}/status`)).json();
+  $("t").textContent = `${s.video_seconds.toFixed(1)} s`;
+  $("n").textContent = s.frames;
+  $("fps").textContent = s.fps.toFixed(1);
+  while (events.length < s.alerts.length) addCard(s.alerts[events.length]);
+  await Promise.all(events.filter((e) => !complete(e)).map(async (ev) => {
+    const r = await fetch(`${base(ev)}/metadata`);
+    if (r.ok) ev.meta = await r.json();
+  }));
+  events.forEach(update);
+  counts();
+  if (s.done) {
+    $("stop").hidden = true;
+    $("live").textContent = s.error || s.stopped ? "Stopped" : "Video ended";
+    $("live").className = "pill";
+    if (s.error) { $("msg").textContent = `· ${s.error}`; $("msg").className = "error"; }
+    if (events.every(complete)) clearInterval(poll);
+  }
+}
+
+function counts() {
+  $("na").textContent = events.length;
+  $("nu").textContent = events.filter((e) => e.alert.severity === "urgent").length;
+  $("nr").textContent = events.filter((e) => e.review === "new").length;
+}
+
+function addCard(alert) {
+  if (!events.length) $("cards").replaceChildren();
+  const ev = { alert, n: events.length, meta: null, review: "new", open: false, shown: null };
+  const card = document.createElement("article");
+  card.className = `vcard ${alert.severity}`;
+  card.innerHTML = `<button class="vhead" type="button" aria-expanded="false">
+      <span class="type"></span>
+      <span class="right"><span class="sev"></span><span class="chev">Show &#9662;</span></span>
+      <span class="when"></span>
+    </button>
+    <div class="vbody" hidden></div>`;
+  card.querySelector(".type").textContent = pretty(alert.type);
+  const sev = card.querySelector(".sev");
+  sev.textContent = alert.severity.toUpperCase();
+  sev.className = `sev ${alert.severity}`;
+  card.querySelector(".vhead").addEventListener("click", () => { ev.open = !ev.open; update(ev); });
+  ev.card = card;
+  events.push(ev);
+  $("cards").prepend(card);  // newest on top
+  update(ev);
+}
+
+function update(ev) {
+  const card = ev.card;
+  card.classList.toggle("open", ev.open);
+  const head = card.querySelector(".vhead");
+  head.setAttribute("aria-expanded", ev.open);
+  card.querySelector(".chev").innerHTML = ev.open ? "Hide &#9652;" : "Show &#9662;";
+  const when = card.querySelector(".when");
+  when.innerHTML = "";
+  when.append(`${ev.alert.time.toFixed(1)} s into the video · `);
+  const state = document.createElement("span");
+  state.className = "state";
+  state.textContent = STATE[ev.review];
+  state.style.color = STATE_COLOUR[ev.review];
+  when.append(state);
+  const body = card.querySelector(".vbody");
+  body.hidden = !ev.open;
+  if (!ev.open) return;
+  // rebuild only when something inside changed, so a playing clip does not restart
+  const key = [!!ev.meta, complete(ev), ev.review].join("|");
+  if (key === ev.shown) return;
+  ev.shown = key;
+  body.innerHTML = '<div class="photos"></div><div class="clip"></div><div class="actions"></div>';
+  for (const [role, caption] of PHOTOS) {
+    const fig = document.createElement("figure");
+    fig.innerHTML = "<img alt=''><figcaption></figcaption>";
+    fig.querySelector("img").src = ev.meta ? fileUrl(ev, ev.meta.event.evidence[role]) : snapUrl(ev);
+    fig.querySelector("figcaption").textContent = caption;
+    body.querySelector(".photos").append(fig);
+  }
+  const clip = body.querySelector(".clip");
+  if (hub === null) {
+    clip.innerHTML = '<div class="wait">No hub connected: the photos and clip are not stored.</div>';
+    return;
+  }
+  if (complete(ev)) {
+    const video = document.createElement("video");
+    Object.assign(video, { controls: true, muted: true, autoplay: true, loop: true, playsInline: true });
+    video.src = fileUrl(ev, ev.meta.event.evidence.clip);
+    clip.append(video);
+  } else {
+    clip.innerHTML = '<div class="wait">The clip is being recorded and encoded…</div>';
+  }
+  const actions = body.querySelector(".actions");
+  if (ev.review !== "new") {
+    actions.innerHTML = '<span class="reviewed"></span>';
+    actions.querySelector(".reviewed").textContent = `Reviewed: ${STATE[ev.review]}`;
+    return;
+  }
+  for (const [decision, text, cls] of [["confirmed", "Confirm", "confirm"], ["false_alarm", "False alarm", "dismiss"]]) {
+    const b = document.createElement("button");
+    b.className = cls;
+    b.textContent = text;
+    b.addEventListener("click", () => review(ev, decision));
+    actions.append(b);
+  }
+}
+
+async function review(ev, decision) {
+  const body = new FormData();
+  body.append("decision", decision);
+  const r = await fetch(`${base(ev)}/review`, { method: "POST", body });
+  if (r.ok) { ev.review = decision; update(ev); counts(); }
+}
+</script>
+</body>
+</html>

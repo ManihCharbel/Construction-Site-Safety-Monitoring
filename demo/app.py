@@ -1,0 +1,421 @@
+"""Try the system on any video: upload it in the browser and watch the node's pipeline find
+people and machines, judge helmets and vests, and confirm violations, frame by frame.
+
+The demo runs the same NodePipeline as the camera node, with the same settings
+(configs/default.yaml), on the frames the node would sample (node.target_fps). Uploaded videos
+stay on this machine and are deleted when the demo stops. Zones need a calibrated camera, so the
+demo checks helmets, vests and machines only.
+
+Each confirmed violation is also sent to the hub, the safety officer's app, as a real event
+with three photos and a clip, the way the camera node sends it. One command serves both on one
+address, the demo under /demo/ and the hub's own pages beside it, and opens the browser:
+
+    python -m scripts.fetch_release --only node   # the models, once
+    python -m demo                                # http://127.0.0.1:8000/demo/
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import tempfile
+import threading
+import time
+import webbrowser
+from collections.abc import Iterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import cv2
+import numpy as np
+from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+from starlette.routing import Route
+
+from edge_camera.config import load_config
+from edge_camera.delivery import DeliveryWorker
+from edge_camera.event_evidence import EventEvidence
+from edge_camera.pipeline import FrameResult, NodePipeline
+from edge_camera.schema import PPEState
+from edge_camera.uploader import UploadQueue
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGE = Path(__file__).with_name("index.html")
+BOUNDARY = "frame"
+MAX_UPLOAD_BYTES = 512 * 1024 * 1024
+KEEP_SESSIONS = 3
+DISPLAY_WIDTH = 960
+# the hub shows a camera named demo-* as a stand-in with PPE not evaluated; this one is evaluated
+CAMERA_ID = "upload"
+
+# BGR, from the reference palette's status colours
+GREEN, RED, AMBER = (122, 175, 27), (72, 73, 227), (0, 161, 237)
+GREY, BLUE, WHITE = (132, 137, 138), (214, 120, 42), (255, 255, 255)
+MARK = {PPEState.WEARING: "ok", PPEState.NOT_WEARING: "NO", PPEState.CANT_TELL: "?"}
+
+
+@dataclass
+class Session:
+    """One uploaded video. A worker thread processes it whether or not a browser is watching,
+    so every confirmed event is written and sent even if the page is closed."""
+
+    path: Path
+    frames: int = 0
+    video_seconds: float = 0.0
+    fps: float = 0.0
+    done: bool = False
+    error: str | None = None
+    alerts: list[dict[str, Any]] = field(default_factory=list)
+    snapshots: list[bytes] = field(default_factory=list)
+    latest: bytes | None = None
+    changed: threading.Condition = field(default_factory=threading.Condition)
+    stop: threading.Event = field(default_factory=threading.Event)
+
+    def publish(self, image: bytes | None = None, done: bool = False) -> None:
+        with self.changed:
+            if image is not None:
+                self.latest = image
+            self.done = self.done or done
+            self.changed.notify_all()
+
+    def frames_for_viewer(self) -> Iterator[bytes]:
+        """Every newest frame as one part of an MJPEG stream, until the video ends."""
+        shown = None
+        while True:
+            with self.changed:
+                self.changed.wait_for(
+                    lambda seen=shown: self.latest is not seen or self.done, timeout=1
+                )
+                image, finished = self.latest, self.done
+            if image is not None and image is not shown:
+                shown = image
+                yield f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n\r\n".encode() + image + b"\r\n"
+            if finished and image is shown:
+                return
+
+
+def person_colour(result) -> tuple[tuple[int, int, int], str]:
+    """Colour and label of one person: red if anything is missing, amber if anything is
+    unclear, green if both items are worn."""
+    states = (result.helmet, result.vest)
+    label = f"helmet {MARK[result.helmet]}  vest {MARK[result.vest]}"
+    if PPEState.NOT_WEARING in states:
+        return RED, label
+    if PPEState.CANT_TELL in states:
+        return AMBER, label
+    return GREEN, label
+
+
+def box_with_label(
+    img: np.ndarray, box, colour, label: str, scale: float, thickness: int = 2, below: bool = False
+) -> None:
+    """Draw a box given in full-resolution pixels on an image `scale` times that size, with its
+    label above the box, or under it for an alert so the worker's own label stays visible."""
+    x1, y1, x2, y2 = (int(round(v * scale)) for v in box.as_list())
+    cv2.rectangle(img, (x1, y1), (x2, y2), colour, thickness)
+    (w, h), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+    top = min(img.shape[0] - h - base - 4, y2) if below else max(0, y1 - h - base - 4)
+    cv2.rectangle(img, (x1, top), (x1 + w + 6, top + h + base + 4), colour, -1)
+    cv2.putText(
+        img, label, (x1 + 3, top + h + 2), cv2.FONT_HERSHEY_SIMPLEX, 0.5, WHITE, 1, cv2.LINE_AA
+    )
+
+
+def draw(frame: np.ndarray, result: FrameResult, width: int = DISPLAY_WIDTH) -> np.ndarray:
+    """The frame, shrunk to at most `width` pixels across, with every detection the pipeline saw
+    and what it decided about it."""
+    scale = min(1.0, width / frame.shape[1])
+    img = cv2.resize(frame, None, fx=scale, fy=scale) if scale < 1 else frame.copy()
+    judged = {id(r.detection): r for r in result.ppe}
+    for g in result.gate:
+        r = judged.get(id(g.detection))
+        if r is not None:
+            colour, label = person_colour(r)
+        else:
+            colour, label = GREY, g.reason.value.replace("_", " ") if g.reason else "person"
+        box_with_label(img, g.detection.box, colour, label, scale)
+    for d in result.detections:
+        if not d.is_person:
+            box_with_label(img, d.box, BLUE, d.label.replace("_", " "), scale)
+    for c in result.confirmations:
+        label = f"ALERT {c.event_type.value.replace('_', ' ')}"
+        box_with_label(img, c.box, RED, label, scale, thickness=4, below=True)
+    return img
+
+
+def jpeg(img: np.ndarray, width: int = DISPLAY_WIDTH) -> bytes:
+    if img.shape[1] > width:
+        img = cv2.resize(img, (width, round(img.shape[0] * width / img.shape[1])))
+    ok, data = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    if not ok:
+        raise ValueError("JPEG encoding failed")
+    return data.tobytes()
+
+
+def snapshot(img: np.ndarray, box, scale: float) -> bytes:
+    """The alert's area of the drawn image, with some context around it."""
+    x1, y1, x2, y2 = (v * scale for v in box.as_list())
+    pad = 0.5 * max(x2 - x1, y2 - y1)
+    h, w = img.shape[:2]
+    crop = img[
+        max(0, int(y1 - pad)) : min(h, int(y2 + pad)), max(0, int(x1 - pad)) : min(w, int(x2 + pad))
+    ]
+    return jpeg(crop if crop.size else img, width=320)
+
+
+class Demo:
+    def __init__(
+        self,
+        cfg: dict[str, Any],
+        detector,
+        judge,
+        workdir: Path,
+        delivery: DeliveryWorker | None = None,
+        realtime: bool = True,
+    ) -> None:
+        self.cfg, self.detector, self.judge, self.workdir = cfg, detector, judge, workdir
+        self.delivery, self.realtime = delivery, realtime
+        self.sessions: dict[str, Session] = {}
+        # one detector and one PPE model are shared; one frame goes through them at a time
+        self.lock = threading.Lock()
+
+    def add(self, path: Path) -> str:
+        """Start processing a new video; an earlier one still running is stopped, and its
+        confirmed events are still written and sent."""
+        for running in self.sessions.values():
+            running.stop.set()
+        key = uuid4().hex[:12]
+        session = Session(path)
+        self.sessions[key] = session
+        while len(self.sessions) > KEEP_SESSIONS:
+            old = self.sessions.pop(next(iter(self.sessions)))
+            old.path.unlink(missing_ok=True)
+        threading.Thread(target=self.run, args=(session,), daemon=True).start()
+        return key
+
+    def run(self, session: Session) -> None:
+        start = datetime.now(UTC)
+        pipeline = NodePipeline(self.cfg, self.detector, self.judge, None, CAMERA_ID, start)
+        evidence = EventEvidence(self.cfg, start, self.workdir / "events", self.delivery)
+        capture = cv2.VideoCapture(str(session.path))
+        source_fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
+        step = max(1, round(source_fps / self.cfg["node"]["target_fps"]))
+        started, index = time.perf_counter(), 0
+        try:
+            while not session.stop.is_set():
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                if index % step == 0:
+                    t = index / source_fps
+                    with self.lock:
+                        result = pipeline.process(frame, t, index)
+                    evidence.step(result, frame)
+                    img = draw(frame, result)
+                    for c, out in zip(result.confirmations, result.outputs, strict=True):
+                        # a merge repeats an open event; only new events and escalations alert
+                        if out.kind == "merge":
+                            continue
+                        session.alerts.append(
+                            {
+                                "time": round(t, 1),
+                                "type": c.event_type.value,
+                                "severity": out.event.severity.value,
+                                "kind": out.kind,
+                                "event_id": out.event.event_id,
+                            }
+                        )
+                        session.snapshots.append(
+                            snapshot(img, c.box, img.shape[1] / frame.shape[1])
+                        )
+                    session.frames += 1
+                    session.video_seconds = t
+                    session.fps = session.frames / max(time.perf_counter() - started, 1e-6)
+                    session.publish(jpeg(img))
+                    if self.realtime:  # never faster than the video itself
+                        session.stop.wait(max(0.0, t - (time.perf_counter() - started)))
+                index += 1
+        except Exception as exc:  # shown on the page instead of a silent stop
+            session.error = str(exc)
+        finally:
+            capture.release()
+            try:
+                evidence.close()  # writes and sends the events still collecting their clip
+            except Exception as exc:
+                session.error = session.error or f"evidence: {exc}"
+            session.publish(done=True)
+
+
+def create_app(
+    cfg: dict[str, Any],
+    detector,
+    judge,
+    workdir: Path | None = None,
+    hub_url: str | None = None,
+    realtime: bool = True,
+    hub_link: str | None = None,
+) -> FastAPI:
+    """`hub_url` turns on delivery: each confirmed event goes to that hub through the node's
+    own upload queue. `hub_link` is the hub's address as the browser sees it: the same as
+    `hub_url` by default, "" when the demo is mounted inside the hub."""
+    hub_link = hub_url if hub_link is None else hub_link
+    owned = workdir is None
+    workdir = workdir or Path(tempfile.mkdtemp(prefix="site-safety-demo-"))
+    workdir.mkdir(parents=True, exist_ok=True)
+    delivery = (
+        DeliveryWorker(UploadQueue(workdir / "queue", hub_url), cfg["delivery"]["retry_seconds"])
+        if hub_url
+        else None
+    )
+    demo = Demo(cfg, detector, judge, workdir, delivery, realtime)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if delivery:
+            delivery.start()
+        yield
+        if delivery:
+            delivery.close()
+        if owned:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    app = FastAPI(title="Site safety demo", lifespan=lifespan)
+
+    def session(key: str) -> Session:
+        if key not in demo.sessions:
+            raise HTTPException(404, "unknown video")
+        return demo.sessions[key]
+
+    @app.get("/", response_class=HTMLResponse)
+    def page() -> str:
+        return PAGE.read_text(encoding="utf-8")
+
+    @app.get("/settings")
+    def settings() -> dict[str, str | None]:
+        return {"hub": hub_link}
+
+    @app.post("/videos")
+    def upload(file: UploadFile) -> dict[str, str]:
+        suffix = Path(file.filename or "video.mp4").suffix.lower() or ".mp4"
+        path = workdir / f"{uuid4().hex}{suffix}"
+        size = 0
+        with open(path, "wb") as out:
+            while chunk := file.file.read(1 << 20):
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    out.close()
+                    path.unlink(missing_ok=True)
+                    raise HTTPException(413, "video larger than 512 MB")
+                out.write(chunk)
+        capture = cv2.VideoCapture(str(path))
+        ok, _ = capture.read()
+        capture.release()
+        if not ok:
+            path.unlink(missing_ok=True)
+            raise HTTPException(400, "not a video this machine can read")
+        return {"id": demo.add(path)}
+
+    @app.get("/videos/{key}/stream")
+    def stream(key: str) -> StreamingResponse:
+        return StreamingResponse(
+            session(key).frames_for_viewer(),
+            media_type=f"multipart/x-mixed-replace; boundary={BOUNDARY}",
+        )
+
+    @app.post("/videos/{key}/stop")
+    def stop(key: str) -> dict[str, bool]:
+        """Stop processing; violations already confirmed still get their photos and clip."""
+        session(key).stop.set()
+        return {"stopping": True}
+
+    @app.get("/videos/{key}/status")
+    def status(key: str) -> dict[str, Any]:
+        s = session(key)
+        return {
+            "frames": s.frames,
+            "video_seconds": round(s.video_seconds, 1),
+            "fps": round(s.fps, 1),
+            "done": s.done,
+            "stopped": s.stop.is_set(),
+            "error": s.error,
+            "alerts": s.alerts,
+        }
+
+    @app.get("/videos/{key}/alerts/{n}.jpg")
+    def alert_image(key: str, n: int) -> Response:
+        snapshots = session(key).snapshots
+        if not 0 <= n < len(snapshots):
+            raise HTTPException(404, "unknown alert")
+        return Response(snapshots[n], media_type="image/jpeg")
+
+    return app
+
+
+def ffmpeg_for_clips() -> None:
+    """Clips need FFmpeg with libx264. Without one on PATH, use the binary the imageio-ffmpeg
+    package ships, so the demo works on a laptop with nothing else installed."""
+    if os.environ.get("FFMPEG_BINARY") or shutil.which("ffmpeg"):
+        return
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        print("No FFmpeg found: events reach the hub with photos but no clip.")
+        return
+    os.environ["FFMPEG_BINARY"] = imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def main(argv: list[str] | None = None) -> None:
+    import uvicorn
+
+    from edge_camera.detector import ExportedDetector
+    from edge_camera.pipeline import ModelJudge
+    from edge_camera.ppe_model import PPEModel
+    from site_server.app import create_app as create_hub
+
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "default.yaml")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--hub-data", type=Path, default=ROOT / "data" / "demo-hub")
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args(argv)
+    cfg = load_config(args.config)
+    missing = [
+        p for p in (cfg["detector"]["model"], cfg["ppe"]["model"]) if not (ROOT / p).exists()
+    ]
+    if missing:
+        parser.exit(
+            1, f"missing models {missing}; run: python -m scripts.fetch_release --only node\n"
+        )
+    ffmpeg_for_clips()
+    detector = ExportedDetector(ROOT / cfg["detector"]["model"], cfg["detector"])
+    judge = ModelJudge(
+        PPEModel(ROOT / cfg["ppe"]["model"], threads=cfg["detector"]["threads"]), cfg
+    )
+    # the demo delivers to the hub over HTTP, like a node; the browser reaches both on one origin
+    local = f"http://127.0.0.1:{args.port}"
+    os.environ.setdefault("SITE_SAFETY_PUBLIC_URL", f"http://{args.host}:{args.port}")
+    app = create_hub(args.hub_data, notifications=False)
+    demo_app = create_app(cfg, detector, judge, hub_url=local, hub_link="")
+    app.mount("/demo", demo_app)
+    # the address alone opens the officer dashboard; the hub's own pages stay where they are
+    app.router.routes.insert(0, Route("/", lambda request: RedirectResponse("/demo/")))
+    hub_lifespan = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(scope_app):
+        # Starlette does not run a mounted app's lifespan, so the hub runs the demo's
+        async with hub_lifespan(scope_app), demo_app.router.lifespan_context(demo_app):
+            yield
+
+    app.router.lifespan_context = lifespan
+    url = f"http://{args.host}:{args.port}"
+    print(f"Officer dashboard: {url}   Event history: {url}/history")
+    if not args.no_browser:
+        threading.Timer(2.0, webbrowser.open, (url,)).start()
+    uvicorn.run(app, host=args.host, port=args.port)

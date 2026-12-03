@@ -104,6 +104,18 @@ Every threshold lives in [`configs/default.yaml`](configs/default.yaml).
 
 ![One labelled sample of each data source](docs/samples/01_datasets_used.png)
 
+## Try it
+
+Upload any construction video and watch the camera node's own pipeline on the safety officer's
+dashboard: workers and machines boxed live, and each confirmed violation as a card with its three
+photos, its clip and Confirm / False alarm.
+
+```bash
+pip install -e ".[demo]"
+python -m scripts.fetch_release --only node   # the models, once
+python -m demo                                # opens http://127.0.0.1:8000
+```
+
 ## Quick start
 
 Requires Python 3.11 or newer. Media tests and evidence clips also need system FFmpeg with

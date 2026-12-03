@@ -25,6 +25,8 @@ dev = [
     "ruff>=0.4",
     "matplotlib>=3.8",  # training/eda_cleaning.py, laptop only
 ]
+# The upload demo (python -m demo) on a laptop: both runtimes and an FFmpeg binary for clips.
+demo = ["onnxruntime>=1.18", "ncnn>=1.0.20240410", "imageio-ffmpeg>=0.5"]
 # Install on the Pi only; not needed on laptops for recorded video.
 pi = [
     "ncnn>=1.0.20240410",
@@ -36,7 +38,7 @@ train = [
 ]
 
 [tool.setuptools]
-packages = ["edge_camera", "site_server", "eval"]
+packages = ["edge_camera", "site_server", "eval", "demo"]
 
 [tool.ruff]
 line-length = 100
