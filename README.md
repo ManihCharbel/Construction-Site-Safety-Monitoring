@@ -135,9 +135,6 @@ curl -F file=@site.jpg http://127.0.0.1:8000/demo/detect
 | `POST /demo/videos` | a video | an id; `/demo/videos/{id}/status` lists the confirmed alerts, `/demo/videos/{id}/stream` shows the video with the detections |
 | `POST /events` | an event from a camera node | the stored event, shown on the dashboard |
 
-`python -m scripts.publish_space <user>/<name>` puts the same image on a Hugging Face Space, so
-it can be tried from a link.
-
 ## Quick start
 
 Requires Python 3.11 or newer. Media tests and evidence clips also need system FFmpeg with
