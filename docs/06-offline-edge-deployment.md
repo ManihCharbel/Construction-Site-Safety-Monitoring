@@ -68,6 +68,30 @@ flowchart LR
 | Container builds | CI, every change | AMD64 and ARM64 images, node image under 1 GB, synthetic pipeline and H.264 evidence with no network |
 | Integration tests | `pytest` | Decision pipeline, real H.264 evidence, real hub HTTP API, local notification receiver, offline retry and restart |
 
+## Reliability on ordinary and difficult inputs
+
+The demo API (the node's own pipeline and settings) on ordinary and difficult inputs, in one run
+of `python -m scripts.reliability_check` on the development laptop (4 December 2026). The photo is
+the public author photo whose labels are in [`demo/samples/`](../demo/samples); the video is
+korea 2-1, a 33.8 s internet clip used in no evaluation and not labelled, so its alerts are
+checked for repeatability, not correctness.
+
+| Input | Expected | Observed |
+| --- | --- | --- |
+| Public photo with two workers | Each of its 3 labelled items answered as labelled | All 3 match: right-hand worker helmet wearing, vest not wearing; left-hand worker vest wearing |
+| The same photo again | Identical answer | Identical |
+| Plain grey photo, no people | No worker, no machine | 0 workers, 0 machines |
+| The photo at 15% brightness | No worn item called missing | Both workers checked and left can't tell; no alarm, so the missing vest is not reported |
+| The photo shrunk to a quarter, as from a far camera | No worn item called missing | 2 workers found, 1 checked (the other dropped as hidden); 1 item called not wearing, none of them a worn one |
+| Corrupt photo | Refused with a message | 400 "not a photo this machine can read" |
+| Text file named `.mp4` | Refused with a message | 400 "not a video this machine can read" |
+| Ordinary video, twice | Finishes; the same alerts both times | 3 alerts (1 no vest, 2 no helmet) at the same times in both runs; 41 s and 57 s for 33.8 s of video |
+| Video stopped after 10 checks | Stops cleanly; confirmed alerts kept | Stopped after 11 checks, no error, 0 alerts confirmed by then |
+| Hub down for 2 minutes during a run | Events wait on disk and arrive when it is back | 3 of 3 events within 7.06 s, 12 of 12 files identical ([outage test](#tests-and-measurements)) |
+
+All 11 cases of the script behaved as expected. In the dark photo the system refused to judge
+rather than guess, which leaves that violation to the officer.
+
 ## Measured on a Raspberry Pi 3
 
 We could not get a Raspberry Pi 5, the board the design targets, so these measurements are on a

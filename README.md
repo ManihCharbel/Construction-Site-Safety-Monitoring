@@ -12,6 +12,31 @@ confirmed violation into an alert with three highlighted photos and a short clip
 site's own Wi-Fi to the safety officer's phone.
 
 
+## User and problem
+
+**The user** is the site safety officer. Today the officer walks the site in rounds and looks for
+workers without a hard hat or a high-visibility vest, or standing where they should not. When the
+officer sees one, the decision is to walk over and stop the work until it is fixed; a violation
+the officer does not see is not fixed.
+
+**How often it matters.** Construction had the most fatal work injuries of any US sector in 2023:
+1,075 deaths, 39% of them from falls, slips and trips
+([BLS](https://www.bls.gov/opub/ted/2025/fatal-falls-in-the-construction-industry-in-2023.htm)).
+Construction also has the most fatal and nonfatal work-related traumatic brain injuries of any
+sector, and workers who fell while wearing a helmet were less likely to injure their head
+([NIOSH](https://www.cdc.gov/niosh/blogs/2022/construction-helmets.html)). PPE is often
+missing: on road-construction sites in Ghana, inspectors found a hard hat on 27% of 389 workers
+and a reflective vest on 44.5%
+([Yankson et al., BMC Public Health, 2021](https://bmcpublichealth.biomedcentral.com/articles/10.1186/s12889-021-12376-2)).
+
+**One case through the current workflow.** In the public-domain DVIDS clip 1009832 of the test
+set, a worker on a ramp is seen without a helmet for 7 seconds of the shot. An officer on rounds
+sees it only by walking past in those 7 seconds; an officer watching the camera instead would have
+to look at it 360 times an hour to see two in three such violations
+([officer stand-in](docs/04-system-vs-baselines.md#on-the-test-videos)). The cascade S alerted
+0.4 s after the violation started, with three photos and a clip; the officer's decision, to walk
+over or dismiss, stays the same.
+
 ## Definition of success
 
 The team agreed on one condition. The system is useful if, on video it was never tuned on, all
@@ -21,9 +46,28 @@ three hold together:
 - it raises **at most 6 false alarms per camera-hour**,
 - the median alert reaches the officer **within 10 seconds** of the violation starting.
 
-The 6 per hour comes from the architecture document, which takes it from alarm-management
-guidance (about 6 alarms per operator-hour, EEMUA 191 / ISA-18.2). Each number is reported with
-its 95% interval, as the architecture document defines the metrics.
+**Why these three, from the officer's work.** The officer receives each alert on a phone, looks
+at three photos and a clip, and either walks over to the worker or dismisses it.
+
+- **A missed violation** leaves a worker without a helmet or vest, or inside a danger zone, until
+  someone happens to see them. Catching at least 7 in 10 means the system finds most of what the
+  officer would otherwise have to find alone.
+- **A false alarm** costs the officer a check and a walk for nothing, and, if believed, blames a
+  worker who did nothing wrong. Too many and the officer stops trusting the alerts. The 6 per hour
+  (one every 10 minutes per camera) comes from the architecture document, which takes it from
+  alarm-management guidance (about 6 alarms per operator-hour, EEMUA 191 / ISA-18.2).
+- **A late alert** is useless if the worker has moved on: within 10 seconds the officer still
+  sees the worker in the same place, in the clip and on site.
+
+The tool is worth using when it catches most violations and costs the officer less attention
+than watching the cameras: fewer alerts to check than the looks it would take to see as many
+violations. Each number is reported with its
+95% interval, as the architecture document defines the metrics.
+
+**Result.** On the held-out test videos no system meets the condition: S catches 83.3% with a
+0.2 s median alert, but raises 110 false alarms per camera-hour (62 to 182) against 6; S2, the
+node's settings, catches 85.5% with 191 (125 to 280)
+([on the test videos](docs/04-system-vs-baselines.md#on-the-test-videos)).
 
 ## Results
 
@@ -31,6 +75,12 @@ its 95% interval, as the architecture document defines the metrics.
   catches **80%** of missing helmets and vests with false alarms on **4.8%** of worn items. It catches 25 points more than a colour rule and 21 to 27 points more than
   two zero-shot detectors, at about a quarter of their false alarm rate, and beats TinyCLIP on both
   (paired tests, Holm-corrected, p ≤ 0.013). ([details](docs/04-system-vs-baselines.md))
+- **On the test videos.** As a whole alerting system, the cascade S catches **83.3%** of 276
+  violations (helmet, vest, restricted zone) with **110 false alarms per camera-hour**, against
+  76.4% and 389 for the colour rule and 88.8% and 389 for SH17 on the whole frame. No system meets
+  the definition of success. With correct helmet and vest answers S would raise 7 false alarms per
+  camera-hour, so the PPE check is where the false alarms come from
+  ([details](docs/04-system-vs-baselines.md#on-the-test-videos)).
 - **Detector.** One fine-tuned YOLOE-26n for people and 11 machine types, the size of the smallest
   YOLO. It finds **84 of 126 machines by their right type**, against 23 for the zero-shot model and
   2 for stock YOLO26n (p ≤ 2.4 × 10⁻⁹), and **91 of 103 people**, more than every public
@@ -93,7 +143,7 @@ Every threshold lives in [`configs/default.yaml`](configs/default.yaml).
 
 | Situation | What the evidence shows |
 | --- | --- |
-| As the only safety control | S2 catches 80% of missing helmets and vests on the public benchmark, so about 1 in 5 is missed. The officer confirms every alert; nothing is sanctioned automatically ([details](docs/07-responsible-ml.md)) |
+| As the only safety control | S2 catches 80% of missing helmets and vests on the public benchmark, so about 1 in 5 is missed, and S raised 110 false alarms per camera-hour on the test videos. The officer confirms every alert; nothing is sanctioned automatically ([details](docs/07-responsible-ml.md)) |
 | To identify, track or rate individual workers | The system has no worker ID, no face recognition and no per-worker history, by design ([details](docs/07-responsible-ml.md)) |
 | Cameras far above the site, such as rooftop or crane cameras | Workers about 12 px tall at 640 px: 3.6% of people found on Peru Construction. Workers under 40 px are left unjudged ([details](docs/02-detector.md#peru-construction-reported-out-of-scope)) |
 | Moving cameras: hand-held, panning, drones | Machine activity needs a still camera; a parked truck was flagged active on 34 of 34 samples while the view shifted ([details](docs/05-zones-and-machines.md)) |
@@ -121,14 +171,31 @@ extra pair of eyes on fixed cameras. Not management or HR, and not as a record f
 
 **When to keep doing manual inspections.**
 
-- Always, as the main control. The [definition of success](#definition-of-success) has not been
-  shown: on the development clips S2 caught 68.0% of violations with 47 false alarms per
-  camera-hour, against 70% and 6.
+- Always, as the main control. The [definition of success](#definition-of-success) is not met:
+  on the held-out test videos S caught 83.3% of violations but raised 110 false alarms per
+  camera-hour against 6.
 - For workers the system does not judge: not detected, too small or too hidden for the gate (443
   labelled missing items on the image benchmark), or left as can't tell (222 of S2's 299 misses).
   No alert is raised for them ([misses by cause](docs/03-ppe-check.md#missed-helmets-and-vests-by-cause)).
 - Wherever the table above says not to use it: moving cameras, far cameras, night, equipment other
   than helmets and vests.
+
+**How the evidence shaped this recommendation.**
+
+1. *Initial finding.* On development stills, missed helmets had four causes in equal parts: worker
+   not detected, worker failed the gate, bare-head box too unsure, no bare-head box.
+2. *Change.* S2 moved three settings against them: an 800 px detector, a 40 px gate and a
+   missing vest read as not wearing.
+3. *Follow-up test.* On the image benchmark all of S2's gain came from the vest rule (+5.3 points);
+   the detector and gate changes added nothing measurable, and helmet misses stayed at 174 to 178
+   ([each change](docs/04-system-vs-baselines.md#what-each-of-s2s-changes-adds),
+   [misses by cause](docs/03-ppe-check.md#missed-helmets-and-vests-by-cause)). On the test videos
+   S2 caught 6 more violations than S but raised 26 false alarms on fixed shots against 15.
+4. *Second follow-up.* With the PPE answers replaced by the labels, S's false alarms on fixed
+   shots fell from 15 to 1: the PPE check, not the detector, limits the system.
+5. *Effect.* The node keeps S2 for its vest catches, but the system stays an extra pair of eyes in
+   shadow mode. The next change to test is the PPE check, on new footage, before the false alarm
+   limit can be met; changing detector size or gate is not the way there.
 
 ## The system, part by part
 
@@ -137,7 +204,7 @@ extra pair of eyes on fixed cameras. Not management or HR, and not as a record f
 | 1 | [Training data](docs/01-training-data.md) | 12,234 distinct photos found in 75,112 files; leak between training and test removed; 3,352 people and 1,791 machines labelled automatically |
 | 2 | [Detector](docs/02-detector.md) | 84 of 126 machines by type and 91 of 103 people, one model, 2.54 M parameters |
 | 3 | [Helmet and vest check](docs/03-ppe-check.md) | CHD on crops: 99% precision on missing helmets; six public PPE models screened |
-| 4 | [System against baselines](docs/04-system-vs-baselines.md) | 80% caught, 4.8% false alarms; significantly better than every baseline |
+| 4 | [System against baselines](docs/04-system-vs-baselines.md) | Images: 80% caught, 4.8% false alarms, significantly better than every baseline. Test videos: 83% caught, 110 false alarms per camera-hour against 389 for the colour rule; success condition not met |
 | 5 | [Zones and machines](docs/05-zones-and-machines.md) | Under 0.15 m error on 10 m; real zone crossing caught; operators in cabs skipped |
 | 6 | [Offline edge deployment](docs/06-offline-edge-deployment.md) | No internet; nothing lost in an outage; 701 MiB under a 3 GiB limit |
 | 7 | [Responsible ML](docs/07-responsible-ml.md) | No identity, human decides, accuracy by group, failure cases, licences |
@@ -168,6 +235,20 @@ docker build -f demo/Dockerfile -t site-safety .
 docker run --rm -p 8000:8000 site-safety
 curl -F file=@site.jpg http://127.0.0.1:8000/demo/detect
 ```
+
+**Check it against a known answer.** Photo `4_jpg.rf.89531bad47d2500e5e8229a6b4a8f50e.jpg` of the
+public PPE dataset (in `Author-Collected (Taiwan)/valid/images/` of the
+[download](https://doi.org/10.17632/zkzghjvpn2.7), CC BY 4.0) shows two workers. Its hand-drawn
+labels, in [`demo/samples/`](demo/samples), say the right-hand worker wears a helmet but no vest
+and the left-hand worker wears a vest. Send it and compare:
+
+```bash
+curl -F "file=@4_jpg.rf.89531bad47d2500e5e8229a6b4a8f50e.jpg" http://127.0.0.1:8000/demo/detect
+```
+
+The answer must show, on the worker whose box contains each labelled item, `helmet: wearing` and
+`vest: not_wearing` for the right-hand worker and `vest: wearing` for the left-hand one.
+`python -m scripts.reliability_check` makes this comparison automatically, among other checks.
 
 | Endpoint | Sends | Returns |
 | --- | --- | --- |
@@ -216,6 +297,8 @@ the public datasets are linked from each doc.
 | Detector scores and charts | ([details](docs/02-detector.md)) | Notebooks 3 and 4, `training/evaluate_detector.py`, `training/video_check.py` |
 | PPE candidates | ([details](docs/03-ppe-check.md)) | `eval/ppe_candidates.py`, `eval/benchmark_ppe.py` |
 | System against baselines | ([details](docs/04-system-vs-baselines.md#reproducing)) | `python -m eval.image_benchmark run`, then `score` and `compare` |
+| Test-video results | ([details](docs/04-system-vs-baselines.md#on-the-test-videos)) | `python -m eval.video_tables` from the saved reports (team only) |
+| Reliability | ([details](docs/06-offline-edge-deployment.md#reliability-on-ordinary-and-difficult-inputs)) | `python -m scripts.reliability_check --photo <author photo> --video <video>` |
 | Geometry | ([details](docs/05-zones-and-machines.md)) | `scripts/calibrate.py`, `scripts/draw_zones.py`, `scripts/replay_geometry.py` |
 | Export parity and delivery | ([details](docs/06-offline-edge-deployment.md)) | `training/parity_check.py`, [the run guide](docs/guides/run-node.md) |
 
@@ -237,6 +320,23 @@ Without `--gdut`, `run` uses only the author photos. The result must match
 `python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl --source Author`, the
 released outputs: S2 catches 209 of 235 missing items with 1 false alarm on 95 worn items, S 212
 of 232 with 0 of 90. TinyCLIP needs PyTorch and is left out by `--no-clip`, so its row reads 0.
+
+### Who produced each result
+
+From the git history (commit authors) and the credits in each doc. AI coding assistants were used
+under the rules in [`AGENTS.md`](AGENTS.md); every result was run and checked by the team.
+
+| Result | Inputs and settings | Code | Contributors |
+| --- | --- | --- | --- |
+| Training data, cleaning, automatic labels | [doc 1](docs/01-training-data.md), `training/configs/` | `training/` | OmarAghbar, mastercoder67; label spot check by OmarAghbar |
+| Detector scores | [doc 2](docs/02-detector.md), `configs/default.yaml` `detector` | `training/evaluate_detector.py` | OmarAghbar (test labels in Label Studio) |
+| Helmet and vest check, misses by cause | [doc 3](docs/03-ppe-check.md), `configs/default.yaml` `ppe`, `quality_gate` | `edge_camera/ppe.py`, `edge_camera/gate.py`, `eval/image_benchmark.py` | OmarAghbar, mastercoder67, marwamansour256-lab |
+| Image benchmark and S2 ablation | [doc 4](docs/04-system-vs-baselines.md), released `raw.pkl` | `eval/image_benchmark.py`, `eval/stats.py` | OmarAghbar |
+| Test-video results | [doc 4](docs/04-system-vs-baselines.md#on-the-test-videos), saved reports (team only) | `eval/video_tables.py`; scoring on the `eval-system` branch | OmarAghbar |
+| Zones and machines | [doc 5](docs/05-zones-and-machines.md), `configs/cameras/` | `edge_camera/geometry.py`, `scripts/calibrate.py` | mastercoder67, OmarAghbar |
+| Delivery, hub, officer dashboard | [doc 6](docs/06-offline-edge-deployment.md) | `site_server/`, `edge_camera/delivery.py` | mastercoder67, marwamansour256-lab, OmarAghbar |
+| Raspberry Pi 3 runs | [doc 6](docs/06-offline-edge-deployment.md#measured-on-a-raspberry-pi-3), `configs/pi3.yaml` | `scripts/pi_demo_native.sh`, `scripts/benchmark_node.py` | marwamansour256-lab, OmarAghbar |
+| Reliability check | [doc 6](docs/06-offline-edge-deployment.md#reliability-on-ordinary-and-difficult-inputs) | `scripts/reliability_check.py` | OmarAghbar |
 
 ### What is shared and what is not
 

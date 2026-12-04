@@ -42,10 +42,10 @@ A false alarm names no one, but the photos show a worker, and a supervisor could
 | Check | Result |
 | --- | --- |
 | How often S2 calls a worn item missing, image benchmark | 121 of 2,520 worn items = 4.8% (4.0 to 5.7) ([system against baselines](04-system-vs-baselines.md)) |
-| False alarms on video, development clips | 9 in 0.19 h = 47.1 per camera-hour (21.6 to 89.5), against the 6 of the [definition of success](../README.md#definition-of-success) ([check rate](06-offline-edge-deployment.md#check-rate-and-alerts)) |
+| False alarms on the held-out test videos | S2, the node's configuration: 26 in 0.136 h = 191 per camera-hour (125 to 280); S: 110 (62 to 182); against the 6 of the [definition of success](../README.md#definition-of-success). 99 of S's 111 false alarms were on workers wearing the item ([test videos](04-system-vs-baselines.md#on-the-test-videos)) |
 | Can the software turn an alert into a confirmed violation without the officer? | No. `tests/test_foundation_hub.py::test_only_the_officer_turns_an_alert_into_a_confirmed_violation`: a node's message that carries a review status is refused (422); every event arrives as "Awaiting review"; opening the review link (a tap on a notification) does nothing (405); only the officer's decision in the officer app changes it, and a node resending the event does not undo it. `test_officer_review_persists_and_history_filters`: a review from another site is refused (403) |
 
-At 47 false alarms per camera-hour, the officer will see far more false alarms than the 6 per hour
+At 191 false alarms per camera-hour, the officer will see far more false alarms than the 6 per hour
 the design accepts. The software cannot stop an officer from confirming a false alarm; the three
 photos and the clip are the evidence the officer checks before any action, and this edition has no
 link from an event to any sanction.
