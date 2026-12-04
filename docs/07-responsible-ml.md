@@ -1,8 +1,13 @@
 # Responsible ML
 
-Six topics, each tied to evidence in this repository.
+Six topics, each tied to evidence in this repository, each with who could be harmed. The worst
+risk, a worker wrongly disciplined after a false alarm, is checked with numbers and a test in
+[section 2](#the-worst-risk-a-worker-disciplined-after-a-false-alarm).
 
 ## 1. Privacy by design
+
+**Who could be harmed:** workers on camera, if their images leave the site, are seen by people
+other than the officer, or are used to watch or rate them.
 
 - **No tracking and no identity.** The system has no tracker, no worker ID, no face recognition, no
   appearance embedding and no per-worker history (D5, D10; `AGENTS.md` rule 3). The persistence
@@ -22,12 +27,34 @@ Six topics, each tied to evidence in this repository.
 
 ## 2. A human decides
 
+**Who could be harmed:** a worker blamed for a false alarm; a worker left unprotected by a missed
+violation; the officer, if false alarms are so frequent that real ones get ignored.
+
 - Only "not wearing" can raise an alarm; can't tell raises nothing ([helmet and vest check](03-ppe-check.md)).
 - A violation must persist at the same place in 4 of the last 5 checks before it becomes an event.
 - The officer confirms or dismisses every event from the photos and clip. The software imposes no
   automatic sanction (`AGENTS.md` rule 7).
 
+### The worst risk: a worker disciplined after a false alarm
+
+A false alarm names no one, but the photos show a worker, and a supervisor could act on them.
+
+| Check | Result |
+| --- | --- |
+| How often S2 calls a worn item missing, image benchmark | 121 of 2,520 worn items = 4.8% (4.0 to 5.7) ([system against baselines](04-system-vs-baselines.md)) |
+| False alarms on the held-out test videos | S2, the node's configuration: 26 in 0.136 h = 191 per camera-hour (125 to 280); S: 110 (62 to 182); against the 6 of the [definition of success](../README.md#definition-of-success). 99 of S's 111 false alarms were on workers wearing the item ([test videos](04-system-vs-baselines.md#on-the-test-videos)) |
+| Can the software turn an alert into a confirmed violation without the officer? | No. `tests/test_foundation_hub.py::test_only_the_officer_turns_an_alert_into_a_confirmed_violation`: a node's message that carries a review status is refused (422); every event arrives as "Awaiting review"; opening the review link (a tap on a notification) does nothing (405); only the officer's decision in the officer app changes it, and a node resending the event does not undo it. `test_officer_review_persists_and_history_filters`: a review from another site is refused (403) |
+
+At 191 false alarms per camera-hour, the officer will see far more false alarms than the 6 per hour
+the design accepts. The software cannot stop an officer from confirming a false alarm; the three
+photos and the clip are the evidence the officer checks before any action, and this edition has no
+link from an event to any sanction.
+
 ## 3. Where accuracy differs
+
+**Who could be harmed:** workers in the groups the system judges worse (far, small or hidden
+workers, other sites and image sources), who get less protection and, where false alarms are
+higher, more wrong alerts.
 
 | Group | Evidence | Result |
 | --- | --- | --- |
@@ -40,9 +67,14 @@ Six topics, each tied to evidence in this repository.
 
 ## 4. Known failure cases
 
+**Who could be harmed:** workers near machines, if a missed or misnamed machine hides a real
+danger; workers near a parked machine, by false danger-zone alerts; the officer, by duplicate
+alerts.
+
 | Failure | Count or example | Source |
 | --- | --- | --- |
-| Missing helmet not flagged on development stills | 32 of 50: 8 workers not detected, 8 failed the gate, 8 bare-head boxes below the rule's confidence, 8 with no bare-head box | [helmet and vest check](03-ppe-check.md#limits-measured) |
+| Missing helmet not flagged on development stills | 32 of 50: 8 workers not detected, 8 failed the gate, 8 bare-head boxes below the rule's confidence, 8 with no bare-head box | [helmet and vest check](03-ppe-check.md#missed-helmets-and-vests-by-cause) |
+| Missing helmet or vest not flagged by S2, image benchmark | 299 on judged workers (178 helmets, 121 vests): 222 left as can't tell, 77 read as worn; 443 more on workers not detected or dropped by the gate | [helmet and vest check](03-ppe-check.md#missed-helmets-and-vests-by-cause) |
 | Machine named with the wrong type | Excavators seen from the front or back named `cement_truck`, `backhoe_loader` or `wheel_loader` in about ten frames | [detector](02-detector.md) |
 | Parked machine flagged active | A truck cab flagged on 34 of 34 samples while the camera view shifted | [zones and machines](05-zones-and-machines.md) |
 | One crossing, two alerts | The box-overlap rule placed one worker at two places | [zones and machines](05-zones-and-machines.md) |
@@ -52,6 +84,9 @@ Geometry needs a stable camera view and a measured ground calibration; camera mo
 workers, occlusion and misclassification cause missed violations and false alarms.
 
 ## 5. Data provenance and licences
+
+**Who could be harmed:** people filmed in internet footage who never agreed to be in a test set,
+and dataset authors whose licences are not respected.
 
 - Every dataset is recorded with its licence: CS_Detection and Construction_workers CC BY 4.0,
   Construction-PPE AGPL-3.0, Peru Construction CC BY 4.0, the PPE image set CC BY 4.0 with GDUT-HWD
@@ -83,6 +118,9 @@ Team agreement on these rules is task S0-7 in [the plan](PLAN.md); the collabora
 [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ## 6. When not to use it
+
+**Who could be harmed:** workers on a site that drops its manual inspections and relies on the
+system alone.
 
 - As the only safety control: about 1 in 5 missing helmets and vests is missed (80% caught).
 - To identify, track or rate individual workers.

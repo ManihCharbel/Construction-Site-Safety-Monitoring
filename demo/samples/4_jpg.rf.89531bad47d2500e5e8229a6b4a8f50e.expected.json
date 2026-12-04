@@ -1,0 +1,37 @@
+{
+ "photo": "Author-Collected (Taiwan)/valid/images/4_jpg.rf.89531bad47d2500e5e8229a6b4a8f50e.jpg",
+ "dataset": "Dataset of Personal Protective Equipment (PPE), Mendeley Data, https://doi.org/10.17632/zkzghjvpn2.7, CC BY 4.0",
+ "note": "Hand-drawn labels of the photo. Each item must lie on a checked worker whose answer for that item is `expected`.",
+ "items": [
+  {
+   "item": "vest",
+   "expected": "not_wearing",
+   "box": [
+    362.2,
+    343.7,
+    425.0,
+    419.5
+   ]
+  },
+  {
+   "item": "helmet",
+   "expected": "wearing",
+   "box": [
+    366.7,
+    304.8,
+    406.5,
+    347.6
+   ]
+  },
+  {
+   "item": "vest",
+   "expected": "wearing",
+   "box": [
+    151.1,
+    303.7,
+    192.4,
+    354.3
+   ]
+  }
+ ]
+}

@@ -127,6 +127,46 @@ def test_score_system_counts_false_alarms_and_catches_per_item():
     assert (quiet.wearing, quiet.false_alarms, quiet.caught, quiet.missed) == (1, 0, 0, 1)
 
 
+def ppe(item, y1, y2, confidence):
+    return ib.PPEBox(item, Box(30, y1, 90, y2), confidence)
+
+
+def test_miss_cause_names_the_one_reason_an_item_was_not_flagged():
+    worker = Box(10, 0, 110, 300)  # head band y 0 to 105, torso band y 75 to 225
+    cfg = ib.ppe_cfg(CFG["ppe"], 0.25, True)
+
+    def cause(boxes, item):
+        return ib.miss_cause(boxes, worker, item, cfg)
+
+    assert cause([ppe("helmet", 5, 30, 0.9)], "helmet") == ib.READ_AS_WORN
+    both = [ppe("helmet", 5, 30, 0.9), ppe("no_helmet", 5, 30, 0.8)]
+    assert cause(both, "helmet") == ib.BOTH
+    assert cause([ppe("no_helmet", 5, 30, 0.2)], "helmet") == ib.BELOW_CONFIDENCE
+    assert cause([], "helmet") == ib.NO_BOX
+    # S2: a person with no vest box is not wearing one, unless even a weak vest box is there
+    person = ib.PPEBox("person", Box(10, 0, 110, 300), 0.9)
+    assert cause([person, ppe("vest", 100, 160, 0.15)], "vest") == ib.WEAK_BLOCK
+    assert cause([ppe("vest", 100, 160, 0.9)], "vest") == ib.READ_AS_WORN
+
+
+def test_count_misses_splits_judged_misses_from_workers_never_judged():
+    labels = [
+        [1, 120, 0, 160, 30],  # missing helmet on the judged worker
+        [1, 320, 0, 360, 30],  # missing helmet on a person the gate dropped
+        [2, 520, 100, 560, 160],  # missing vest where nobody was detected
+    ]
+    rec = {
+        "det": [["person", 100, 0, 200, 300, 0.9], ["person", 300, 0, 400, 300, 0.2]],
+        "passed": [0],
+        "regions": [[90, 0, 210, 300]],
+        "chd": [[["helmet", 40, 5, 80, 30, 0.9]]],
+    }
+    images = {"a": {"labels": labels, "s2": rec}}
+    out = ib.count_misses(images, "S2", CFG["ppe"])
+    assert out["helmet"] == {ib.READ_AS_WORN: 1, ib.FAILED_GATE: 1}
+    assert out["vest"] == {ib.NOT_DETECTED: 1}
+
+
 def test_results_table_lists_every_system(tmp_path):
     text = {"helmet": np.eye(2), "vest": np.eye(2)}
     rec = {"source": "GDUT-HWD", "labels": [], "s2": {"det": [], "passed": [], "regions": []}}
@@ -213,3 +253,17 @@ def test_prepare_resizes_gdut_images_and_image_list_finds_them(tmp_path):
         "GDUT-HWD",
         "GDUT-HWD",
     ]
+
+
+def test_regated_keeps_only_the_workers_a_stricter_gate_passes():
+    rec = {
+        "det": [["person", 100, 10, 200, 300, 0.9], ["person", 300, 10, 340, 70, 0.9]],
+        "passed": [0, 1],
+        "regions": [[90, 0, 210, 300], [290, 0, 350, 70]],
+        "chd": [["tall"], ["short"]],
+    }
+    kept = ib.regated(rec, 80)
+    assert kept["passed"] == [0]
+    assert kept["chd"] == [["tall"]]
+    assert ib.regated(rec, 40)["passed"] == [0, 1]
+    assert [name for name, _ in ib.ablation_steps(CFG["ppe"])][-1] == "+ 40 px gate = S2"
