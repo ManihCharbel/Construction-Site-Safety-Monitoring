@@ -26,9 +26,11 @@ system says "not wearing" on an item the labels say is missing. "Can't tell" cou
         --gdut data/image_benchmark/gdut --out data/image_benchmark/raw.pkl
     python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl
     python -m eval.image_benchmark compare --raw data/image_benchmark/raw.pkl
+    python -m eval.image_benchmark misses --raw data/image_benchmark/raw.pkl
     python -m eval.image_benchmark time --dataset <unzipped download> \
         --gdut data/image_benchmark/gdut
 
+`run` without `--gdut` runs only the 200 author photos, which ship in the download.
 `run` needs the detector exports in `weights/detector/export/` and the PPE exports in
 `data/system_eval/models/`; TinyCLIP needs `transformers` and PyTorch (laptop only).
 """
@@ -434,17 +436,124 @@ def pvalue(p: float) -> str:
 
 
 # ----------------------------------------------------------------------------------------------
+# Where a cascade's misses come from
+
+NOT_DETECTED = "worker not detected"
+FAILED_GATE = "worker failed the quality gate"
+BELOW_CONFIDENCE = "missing-item box below the rule's confidence"
+NO_BOX = "no missing-item box"
+WEAK_BLOCK = "weak worn-item box blocked the alarm"
+READ_AS_WORN = "item read as worn"
+BOTH = "worn and missing boxes both: can't tell"
+CAUSES = [NOT_DETECTED, FAILED_GATE, BELOW_CONFIDENCE, NO_BOX, WEAK_BLOCK, READ_AS_WORN, BOTH]
+# Systems whose misses are counted, with the raw record and PPE settings each one uses.
+CASCADES = {"S": ("s", False), "S2": ("s2", True)}
+
+
+def miss_cause(boxes: list[PPEBox], worker: Box, item: str, cfg: dict) -> str:
+    """The cause of a missed `item` on a judged worker, read from the same boxes and bands as
+    `decide`, so each miss has exactly one cause."""
+    top, h = worker.y1, worker.height
+    head = (top, top + cfg["head_region_fraction"] * h)
+    torso = (top + cfg["torso_region"][0] * h, top + cfg["torso_region"][1] * h)
+
+    def best(name: str, rows: tuple[float, float]) -> float:
+        return max(
+            (
+                b.confidence
+                for b in boxes
+                if b.item == name
+                and worker.x1 <= (b.box.x1 + b.box.x2) / 2 <= worker.x2
+                and rows[0] <= (b.box.y1 + b.box.y2) / 2 <= rows[1]
+            ),
+            default=0.0,
+        )
+
+    floor, weak = cfg["min_box_confidence"], cfg["weak_box_confidence"]
+    if item == "helmet":
+        missing = max(best("no_helmet", head), best("head", head))
+        worn = best("helmet", head)
+    else:
+        worn = best("vest", torso)
+        missing = best("no_vest", torso)
+        if cfg["missing_vest_means_not_wearing"] and worn < floor:
+            missing = max(missing, best("person", (top, worker.y2)))
+    if worn >= floor:
+        return BOTH if missing >= floor else READ_AS_WORN
+    if missing >= floor and worn >= weak:
+        return WEAK_BLOCK
+    return BELOW_CONFIDENCE if missing > 0 else NO_BOX
+
+
+def count_misses(images: dict[str, dict], system: str, base_ppe: dict) -> dict[str, Counter]:
+    """Per item, the cause of every labelled missing item the system did not call not wearing.
+    Judged workers give the misses in the results table; labelled missing items outside every
+    judged worker are counted per label box as not detected or failed the gate."""
+    key, missing_vest = CASCADES[system]
+    cfg = ppe_cfg(base_ppe, 0.25, missing_vest)
+    out = {"helmet": Counter(), "vest": Counter()}
+    for rec in images.values():
+        r = rec[key]
+        dets = dets_of(r["det"])
+        judged = []
+        for k, i in enumerate(r["passed"]):
+            box = dets[i].box
+            judged.append(box)
+            region = Box(*r["regions"][k])
+            worker = Box(
+                box.x1 - region.x1, box.y1 - region.y1, box.x2 - region.x1, box.y2 - region.y1
+            )
+            boxes = ppe_boxes(r["chd"][k])
+            states = dict(zip(("helmet", "vest"), decide(boxes, worker, cfg), strict=True))
+            truth = truth_of(box, rec["labels"])
+            for item in ("helmet", "vest"):
+                if truth[item] == "no" and states[item] is not NW:
+                    out[item][miss_cause(boxes, worker, item, cfg)] += 1
+        people = [d.box for d in dets if d.label == "person"]
+        for c, x1, y1, x2, y2 in rec["labels"]:
+            item, state = CLASSES[c]
+            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+
+            def inside(b: Box, cx: float = cx, cy: float = cy) -> bool:
+                return b.x1 <= cx <= b.x2 and b.y1 <= cy <= b.y2
+
+            if state == "no" and not any(inside(b) for b in judged):
+                out[item][FAILED_GATE if any(inside(b) for b in people) else NOT_DETECTED] += 1
+    return out
+
+
+def misses_table(raw: dict) -> str:
+    base_ppe = load_config(CONFIG)["ppe"]
+    counts = {s: count_misses(raw["images"], s, base_ppe) for s in CASCADES}
+    columns = [(s, item) for s in CASCADES for item in ("helmet", "vest")]
+    rows = [
+        "| Cause | " + " | ".join(f"{s} {item}" for s, item in columns) + " |",
+        "|---" * (len(columns) + 1) + "|",
+    ]
+    for cause in CAUSES:
+        rows.append(
+            f"| {cause} | " + " | ".join(str(counts[s][i][cause]) for s, i in columns) + " |"
+        )
+    judged = [sum(counts[s][i][c] for c in CAUSES[2:]) for s, i in columns]
+    rows.append("| missed on judged workers | " + " | ".join(map(str, judged)) + " |")
+    return "\n".join(rows)
+
+
+# ----------------------------------------------------------------------------------------------
 # The dataset on disk
 
 
-def image_list(dataset: Path, gdut: Path) -> list[tuple[str, str, Path, Path]]:
-    """(label file name, source, image path, label path) for every image that is on disk."""
+def image_list(dataset: Path, gdut: Path | None) -> list[tuple[str, str, Path, Path]]:
+    """(label file name, source, image path, label path) for every image that is on disk; with
+    no `gdut` folder, only the author photos."""
     manifest = csv.DictReader(open(dataset / "provenance_manifest.csv", encoding="utf-8-sig"))
     out = []
     for r in manifest:
         split = "train" if r["split"] == "train" else "valid"
         name = r["label_filename"]
         author = r["source_dataset"].startswith("Author")
+        if not author and gdut is None:
+            continue
         images = (dataset / AUTHOR_DIR if author else gdut) / split / "images"
         image = images / (name[:-4] + ".jpg")
         label = dataset / AUTHOR_DIR / split / "labels" / name
@@ -603,7 +712,7 @@ class ClipEncoder:
         return out
 
 
-def run(dataset: Path, gdut: Path, out: Path, limit: int | None, with_clip: bool) -> None:
+def run(dataset: Path, gdut: Path | None, out: Path, limit: int | None, with_clip: bool) -> None:
     stack = Stack(with_clip)
     images = {}
     started = time.time()
@@ -693,7 +802,9 @@ def main() -> None:
     a.add_argument("--out", type=Path, required=True)
     b = sub.add_parser("run", help="run the models on every image and save their outputs")
     b.add_argument("--dataset", type=Path, required=True)
-    b.add_argument("--gdut", type=Path, required=True, help="the --out of prepare")
+    b.add_argument(
+        "--gdut", type=Path, help="the --out of prepare; without it, the 200 author photos"
+    )
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--limit", type=int, help="only the first N images")
     b.add_argument("--no-clip", action="store_true", help="skip TinyCLIP")
@@ -702,6 +813,8 @@ def main() -> None:
     c.add_argument("--source", help="only images whose source starts with this, e.g. GDUT-HWD")
     e = sub.add_parser("compare", help="paired tests of S2 and S against each baseline")
     e.add_argument("--raw", type=Path, required=True)
+    m = sub.add_parser("misses", help="the cause of every missed item of S and S2")
+    m.add_argument("--raw", type=Path, required=True)
     d = sub.add_parser("time", help="size and latency of each system on this machine")
     d.add_argument("--dataset", type=Path, required=True)
     d.add_argument("--gdut", type=Path, required=True)
@@ -714,6 +827,8 @@ def main() -> None:
         print(results_table(pickle.loads(args.raw.read_bytes()), args.source))
     elif args.cmd == "compare":
         print(compare_table(pickle.loads(args.raw.read_bytes())))
+    elif args.cmd == "misses":
+        print(misses_table(pickle.loads(args.raw.read_bytes())))
     else:
         print(timing(args.dataset, args.gdut))
 

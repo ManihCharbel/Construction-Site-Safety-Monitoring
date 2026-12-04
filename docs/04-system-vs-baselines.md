@@ -124,12 +124,13 @@ python -m eval.image_benchmark run --dataset data/mendeley_ppe2286/x/20261120-PP
 python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl
 python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl --source GDUT
 python -m eval.image_benchmark compare --raw data/image_benchmark/raw.pkl
+python -m eval.image_benchmark misses --raw data/image_benchmark/raw.pkl
 python -m eval.image_benchmark time --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --gdut data/mendeley_ppe2286/full
 ```
 
 `prepare` resizes the 1,646 GDUT-HWD images to 640 × 640 and names them after their labels. `run`
-saves every system's answer for every worker (about 35 minutes on the laptop); `score` and
-`compare` read that file. `--limit 20` runs a few images as a check; `--no-clip` leaves TinyCLIP out.
+saves every system's answer for every worker (about 35 minutes on the laptop); `score`,
+`compare` and `misses` (S and S2's misses by cause) read that file. `--limit 20` runs a few images as a check; `--no-clip` leaves TinyCLIP out.
 The code is [`eval/image_benchmark.py`](../eval/image_benchmark.py), with the statistics in
 [`eval/stats.py`](../eval/stats.py). The chart is drawn by
 `python -m eval.plot_image_benchmark --raw data/image_benchmark/raw.pkl`.
