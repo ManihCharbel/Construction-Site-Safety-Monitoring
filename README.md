@@ -12,6 +12,19 @@ confirmed violation into an alert with three highlighted photos and a short clip
 site's own Wi-Fi to the safety officer's phone.
 
 
+## Definition of success
+
+The team agreed on one condition. The system is useful if, on video it was never tuned on, all
+three hold together:
+
+- it catches **at least 70%** of violations (event recall),
+- it raises **at most 6 false alarms per camera-hour**,
+- the median alert reaches the officer **within 10 seconds** of the violation starting.
+
+The 6 per hour comes from the architecture document, which takes it from alarm-management
+guidance (about 6 alarms per operator-hour, EEMUA 191 / ISA-18.2). Each number is reported with
+its 95% interval, as the architecture document defines the metrics.
+
 ## Results
 
 - **Helmets and vests.** On 1,846 public hand-labelled images, the node's configuration (S2)
