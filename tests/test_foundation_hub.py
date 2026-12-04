@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from site_server.app import create_app
+from site_server.store import EventStore
 
 ROOT = Path(__file__).resolve().parents[1]
 JPEG = b"\xff\xd8\xff\xe0test-jpeg"
@@ -134,6 +135,21 @@ def test_officer_review_persists_and_history_filters(tmp_path, event_data):
             assert "No matching events" in response.text
         assert client.post(f"{path}/review", data={"decision": "confirmed"}).status_code == 200
         assert "Review status: Confirmed" in client.get(f"{path}/view").text
+
+
+def test_only_the_officer_turns_an_alert_into_a_confirmed_violation(tmp_path, event_data):
+    """Responsible ML, worst risk: a false alarm must never reach a worker as a confirmed
+    violation without the officer's decision."""
+    path = f"/events/{event_data['event_id']}"
+    with TestClient(create_app(tmp_path, notifications=False)) as client:
+        assert send(client, {**event_data, "status": "confirmed"}).status_code == 422
+        assert send(client, event_data).status_code == 200
+        assert "Awaiting review" in client.get(f"{path}/view").text
+        assert client.get(f"{path}/review").status_code == 405  # a link tap cannot review
+        assert EventStore(tmp_path).review_status(event_data["event_id"]) == "new"
+        assert client.post(f"{path}/review", data={"decision": "false_alarm"}).status_code == 200
+        assert send(client, event_data).json()["created"] is False
+        assert "Review status: False alarm" in client.get(f"{path}/view").text
 
 
 def test_dashboard_groups_alerts_and_keeps_demo_out_of_trend(tmp_path, event_data, monkeypatch):
