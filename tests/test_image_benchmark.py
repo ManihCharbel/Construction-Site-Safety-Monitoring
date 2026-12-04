@@ -253,3 +253,17 @@ def test_prepare_resizes_gdut_images_and_image_list_finds_them(tmp_path):
         "GDUT-HWD",
         "GDUT-HWD",
     ]
+
+
+def test_regated_keeps_only_the_workers_a_stricter_gate_passes():
+    rec = {
+        "det": [["person", 100, 10, 200, 300, 0.9], ["person", 300, 10, 340, 70, 0.9]],
+        "passed": [0, 1],
+        "regions": [[90, 0, 210, 300], [290, 0, 350, 70]],
+        "chd": [["tall"], ["short"]],
+    }
+    kept = ib.regated(rec, 80)
+    assert kept["passed"] == [0]
+    assert kept["chd"] == [["tall"]]
+    assert ib.regated(rec, 40)["passed"] == [0, 1]
+    assert [name for name, _ in ib.ablation_steps(CFG["ppe"])][-1] == "+ 40 px gate = S2"

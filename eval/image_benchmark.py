@@ -27,6 +27,7 @@ system says "not wearing" on an item the labels say is missing. "Can't tell" cou
     python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl
     python -m eval.image_benchmark compare --raw data/image_benchmark/raw.pkl
     python -m eval.image_benchmark misses --raw data/image_benchmark/raw.pkl
+    python -m eval.image_benchmark ablation --raw data/image_benchmark/raw.pkl
     python -m eval.image_benchmark time --dataset <unzipped download> \
         --gdut data/image_benchmark/gdut
 
@@ -522,6 +523,70 @@ def count_misses(images: dict[str, dict], system: str, base_ppe: dict) -> dict[s
     return out
 
 
+def regated(rec: dict, min_height: int) -> dict:
+    """A record judged as if the size gate were `min_height`: the workers both gates pass. The
+    gate only grows stricter, so their crops and PPE boxes are already in the record."""
+    from edge_camera.gate import QualityGate
+
+    cfg = load_config(CONFIG)
+    cfg["quality_gate"]["min_box_height_px"] = min_height
+    dets = dets_of(rec["det"])
+    passed = {dets.index(r.detection) for r in QualityGate(cfg).judge(dets) if r.passed}
+    keep = [k for k, i in enumerate(rec["passed"]) if i in passed]
+    return {
+        "det": rec["det"],
+        "passed": [rec["passed"][k] for k in keep],
+        "regions": [rec["regions"][k] for k in keep],
+        "chd": [rec["chd"][k] for k in keep],
+    }
+
+
+def ablation_steps(base_ppe: dict) -> list[tuple[str, Callable[[dict], list[Worker]]]]:
+    """S to S2 one change at a time; each step adds one change to the step before."""
+    plain = ppe_cfg(base_ppe, 0.25, False)
+    vest = ppe_cfg(base_ppe, 0.25, True)
+    return [
+        ("S: 640 px detector, 80 px gate", lambda r: crop_workers(r["s"], "chd", plain)),
+        ("+ missing vest read as not wearing", lambda r: crop_workers(r["s"], "chd", vest)),
+        (
+            "+ 800 px detector",
+            lambda r: crop_workers(regated(r["s2"], 80), "chd", vest),
+        ),
+        ("+ 40 px gate = S2", lambda r: crop_workers(r["s2"], "chd", vest)),
+    ]
+
+
+def ablation_table(raw: dict) -> str:
+    """Caught and false alarms after each change, and the change each step makes (points, 95%
+    bootstrap interval over images, the same draw for both steps)."""
+    images = raw["images"]
+    steps = ablation_steps(load_config(CONFIG)["ppe"])
+    rows = [
+        "| Step | Caught | False alarms | Caught, change in points (95%) "
+        "| False alarms, change in points (95%) |",
+        "|---|---|---|---|---|",
+    ]
+    before = None
+    for name, fn in steps:
+        s = score_system(images, fn)
+        counts = image_counts(images, fn)
+        change = ("", "")
+        if before is not None:
+            boot_c, boot_f = bootstrap_rates(counts, before)
+            ta, tb = counts.sum(0), before.sum(0)
+            change = (
+                difference(boot_c, ta[0] / ta[1] - tb[0] / tb[1]),
+                difference(boot_f, ta[2] / ta[3] - tb[2] / tb[3]),
+            )
+        rows.append(
+            f"| {name} | {s.caught:,} of {s.not_wearing:,} = {interval(s.caught, s.not_wearing)} "
+            f"| {s.false_alarms} of {s.wearing:,} = {interval(s.false_alarms, s.wearing)} "
+            f"| {change[0]} | {change[1]} |"
+        )
+        before = counts
+    return "\n".join(rows)
+
+
 def misses_table(raw: dict) -> str:
     base_ppe = load_config(CONFIG)["ppe"]
     counts = {s: count_misses(raw["images"], s, base_ppe) for s in CASCADES}
@@ -815,6 +880,8 @@ def main() -> None:
     e.add_argument("--raw", type=Path, required=True)
     m = sub.add_parser("misses", help="the cause of every missed item of S and S2")
     m.add_argument("--raw", type=Path, required=True)
+    g = sub.add_parser("ablation", help="S to S2 one change at a time")
+    g.add_argument("--raw", type=Path, required=True)
     d = sub.add_parser("time", help="size and latency of each system on this machine")
     d.add_argument("--dataset", type=Path, required=True)
     d.add_argument("--gdut", type=Path, required=True)
@@ -829,6 +896,8 @@ def main() -> None:
         print(compare_table(pickle.loads(args.raw.read_bytes())))
     elif args.cmd == "misses":
         print(misses_table(pickle.loads(args.raw.read_bytes())))
+    elif args.cmd == "ablation":
+        print(ablation_table(pickle.loads(args.raw.read_bytes())))
     else:
         print(timing(args.dataset, args.gdut))
 
