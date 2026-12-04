@@ -148,6 +148,20 @@ Scored on 22 November 2026; the footage, labels and scoring code stay with the t
 [README](../README.md#what-is-shared-and-what-is-not)), and
 `python -m eval.video_tables` rebuilds every table below from the saved reports.
 
+**Validity.**
+
+- *Same inputs as in use.* Each system ran on the full-resolution video frames at the node's 5
+  checks per second, with the node's gate, crops, vote and rules, so it saw what a camera node
+  sees. The image benchmark does not: its 640 × 640 stills are judged one at a time, with no vote.
+- *Separate selection and test.* Settings were chosen on the development clips (korea 1-1, 1-2,
+  4-3), a different site from every test clip; the three Foundation clips were held out from all
+  tuning. The detector's training data share no photo with its test data
+  ([training data](01-training-data.md)), and none of it comes from these videos.
+- *Seen test.* S2, B3 and B4 were added after the first scoring, so the test is not blind for
+  them. The test labels were also revised by a blind check of alerts raised where the labels had no
+  person: reviewers saw the frames shuffled and without system names, and added the people they
+  found.
+
 **Fixed before the test was scored** (the clean comparison) and **added after it**:
 
 | System | Fixed before the test | Helmet and vest violations caught | Helmet and vest false alarms, all views (per hour) | Every violation type caught | False alarms per camera-hour, fixed shots | Time to alert, median and p95 |
