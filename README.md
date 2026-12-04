@@ -101,7 +101,34 @@ Every threshold lives in [`configs/default.yaml`](configs/default.yaml).
 | Other equipment: gloves, goggles, harnesses, boots | Only helmets and vests are checked (D1) |
 | Conditions not evaluated | Night and low light were not scored separately; helmets worn over head coverings were not tested; the offline push was built for the ntfy Android app, not iPhones |
 | On a network open to the internet | The hub and ntfy have no user accounts; they must stay on the isolated site Wi-Fi ([details](docs/07-responsible-ml.md)) |
-| Before the Pi measurements | Speed on the Pi is an estimate (about 155 ms per frame with 8 workers) until the one-hour run is done ([details](docs/06-offline-edge-deployment.md#still-to-measure-on-the-pi)) |
+| On a Raspberry Pi 3 with a live camera | The node's vote needs at least 1.5 checks per second; the Pi 3 measured 0.33 to 0.9. Replayed at 1 check per second or fewer, S2 raised no alert on the development clips. No Pi 5 was available, so its speed is still an estimate ([details](docs/06-offline-edge-deployment.md#check-rate-and-alerts)) |
+
+## Recommendation
+
+**Who should use it.** A site safety officer who already does manual helmet and vest rounds, as an
+extra pair of eyes on fixed cameras. Not management or HR, and not as a record for discipline.
+
+**Under which conditions.**
+
+- Fixed cameras where workers appear at least 40 px tall: close or mid-range views, not rooftop
+  or crane cameras, in daylight.
+- A node that reaches 5 checks per second. A Raspberry Pi 3 does not reach the 2 the vote needs on
+  a live camera ([check rate](docs/06-offline-edge-deployment.md#check-rate-and-alerts)).
+- The officer reviews every alert's photos and clip before anything happens to a worker.
+- The hub and ntfy on an isolated site Wi-Fi; danger zones in metres only after a ground
+  calibration.
+- First in shadow mode, logging alerts next to the manual rounds, before anyone relies on it (D17).
+
+**When to keep doing manual inspections.**
+
+- Always, as the main control. The [definition of success](#definition-of-success) has not been
+  shown: on the development clips S2 caught 68.0% of violations with 47 false alarms per
+  camera-hour, against 70% and 6.
+- For workers the system does not judge: not detected, too small or too hidden for the gate (443
+  labelled missing items on the image benchmark), or left as can't tell (222 of S2's 299 misses).
+  No alert is raised for them ([misses by cause](docs/03-ppe-check.md#missed-helmets-and-vests-by-cause)).
+- Wherever the table above says not to use it: moving cameras, far cameras, night, equipment other
+  than helmets and vests.
 
 ## The system, part by part
 
@@ -191,6 +218,41 @@ the public datasets are linked from each doc.
 | System against baselines | ([details](docs/04-system-vs-baselines.md#reproducing)) | `python -m eval.image_benchmark run`, then `score` and `compare` |
 | Geometry | ([details](docs/05-zones-and-machines.md)) | `scripts/calibrate.py`, `scripts/draw_zones.py`, `scripts/replay_geometry.py` |
 | Export parity and delivery | ([details](docs/06-offline-edge-deployment.md)) | `training/parity_check.py`, [the run guide](docs/guides/run-node.md) |
+
+### Quick check: the 200 public author photos
+
+Reruns the models on the 200 author photos of the public PPE dataset and prints the released
+numbers for them. It took 3 min 20 s on the development laptop.
+
+```bash
+pip install -e ".[dev,onnx]"
+python -m scripts.fetch_release --only node detector benchmark
+# download the dataset from https://doi.org/10.17632/zkzghjvpn2.7 to data/mendeley_ppe2286/raw/PPE2286y.zip
+python -c "import zipfile; zipfile.ZipFile('data/mendeley_ppe2286/raw/PPE2286y.zip').extractall('data/mendeley_ppe2286/x')"
+python -m eval.image_benchmark run --dataset data/mendeley_ppe2286/x/20261120-PPE2286y --out data/image_benchmark/author.pkl --no-clip
+python -m eval.image_benchmark score --raw data/image_benchmark/author.pkl
+```
+
+Without `--gdut`, `run` uses only the author photos. The result must match
+`python -m eval.image_benchmark score --raw data/image_benchmark/raw.pkl --source Author`, the
+released outputs: S2 catches 209 of 235 missing items with 1 false alarm on 95 worn items, S 212
+of 232 with 0 of 90. TinyCLIP needs PyTorch and is left out by `--no-clip`, so its row reads 0.
+
+### What is shared and what is not
+
+| Material | Shared | Where, or why not |
+| --- | --- | --- |
+| Code, configs, tests, docs | Yes | This repository, AGPL-3.0 |
+| Our detector, CHD, the zero-shot exports, the image benchmark outputs | Yes | The [v1.0 release](https://github.com/ManihCharbel/Construction-Site-Safety-Monitoring/releases/tag/v1.0) |
+| Training and benchmark datasets | Yes, from their sources | Public; linked from each doc. Every kept and removed training photo is listed in [`docs/data-cleaning/`](docs/data-cleaning) |
+| Automatic labels, hand-reviewed labels, spot-check sheets | No | Their licences allow it; they are not in the v1.0 release |
+| Other PPE candidate models | No | SH17 is CC BY-NC-SA, keremberke has no licence, the YOLOv8l is not used |
+| Test and development video footage | No | Internet clips used under licences or owners' permission that cover testing, not re-sharing ([rules](CONTRIBUTING.md#data-weights-and-footage)) |
+| Video labels, alerts, evidence photos and clips | No | They describe or show the workers in that footage; evidence is for the officer only (`AGENTS.md` rule 7) |
+
+Results on video and video stills, such as the
+[check-rate replay](docs/06-offline-edge-deployment.md#check-rate-and-alerts), can therefore only be
+rerun by the team; the image benchmark can be rerun by anyone.
 
 ## Repository layout
 

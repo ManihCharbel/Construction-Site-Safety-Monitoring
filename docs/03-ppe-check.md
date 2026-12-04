@@ -15,7 +15,7 @@
   catches 80% of missing helmets and vests, with false alarms on 4.8% of worn items, significantly
   better than the colour rule, two zero-shot detectors and TinyCLIP ([system against baselines](04-system-vs-baselines.md)).
 - **Speed:** nano PPE models take 84 to 116 ms for a batch of 8 crops on the laptop,
-  against 1,422 ms for the large YOLOv8l. The Pi estimate is about 155 ms per frame with 8 workers,
+  against 1,422 ms for the large YOLOv8l. The Pi 5 estimate is about 155 ms per frame with 8 workers,
   within the 200 ms that 5 frames per second allows.
 
 ## How the check works
@@ -111,13 +111,60 @@ variation on the laptop. The YOLOv8l is about 17 times slower than a nano model,
 the node. SH17 YOLOv9t was the front-runner of these laptop results (18 November 2026) until CHD
 replaced it (O8).
 
+## Missed helmets and vests, by cause
+
+**Four causes on the development stills.** On development video stills before voting, the 800 px
+detector, gate, CHD and rule flagged 18 of 50 missing helmets and 46 of 79 missing vests. The 32
+helmet misses split evenly over four causes: 8 workers were not detected, 8 failed the gate, 8 had
+a bare-head box below the rule's confidence, and 8 had no bare-head box in the head region. That
+sample has only three labelled helmet wearers and no vest wearers, so it measures misses, not
+false alarms.
+
+**What S2 changed.** S2 moved three settings against these causes: the detector from 640 to
+800 px (workers not detected), the quality gate from 80 to 40 px (workers failing the gate), and a
+person the PPE model sees with no vest box now counts as not wearing a vest (no missing-item box,
+vests only). The rule's confidence stayed at 0.25.
+
+**S and S2's misses on the image benchmark, by the same causes.** Every labelled missing item of
+the [image benchmark](04-system-vs-baselines.md) that the system did not call "not wearing"
+(`python -m eval.image_benchmark misses --raw data/image_benchmark/raw.pkl`):
+
+| Cause | S helmet | S vest | S2 helmet | S2 vest |
+|---|---|---|---|---|
+| Worker not detected | 109 | 36 | 110 | 33 |
+| Worker failed the quality gate | 203 | 96 | 207 | 93 |
+| Missing-item box below the rule's confidence | 100 | 94 | 90 | 28 |
+| No missing-item box | 40 | 54 | 48 | 4 |
+| Weak vest box blocked the alarm | 0 | 0 | 0 | 35 |
+| Item read as worn | 30 | 54 | 31 | 46 |
+| Worn and missing boxes both: can't tell | 4 | 4 | 9 | 8 |
+| **Missed on judged workers** (the benchmark's count) | **174** | **206** | **178** | **121** |
+
+- S2 misses 299 items on the workers it judges, against 380 for S. The whole drop is in vests:
+  206 to 121. Helmet misses are 174 for S and 178 for S2, with each cause within 10 of S.
+- The vest rule removed 50 "no missing-item box" misses and 66 "below confidence" misses; 35
+  missing vests are now held back by a weak vest box (confidence 0.1 to 0.25).
+- The first two rows are outside the benchmark's 1,492 items: they are labelled missing items on
+  workers the system never judged, counted per label box. S2 has 443 of them, S 444. On these
+  640 × 640 images the 800 px detector and the 40 px gate did not add judged workers.
+- Of S2's 299 misses, 222 end as can't tell (147 helmets, 75 vests) and 77 are read as worn
+  (31 helmets, 46 vests).
+
+**When the officer has to step in.**
+
+- **Every alert.** The officer confirms or dismisses each one from its photos and clip; S2 called
+  4.8% of worn items "not wearing" on the image benchmark.
+- **Workers the system does not judge.** No alert is raised for a worker who is not detected or
+  fails the gate (443 labelled missing items here): far, small, hidden or turned-away workers are
+  covered by the officer's own rounds.
+- **Can't tell.** A worker the rule cannot judge raises nothing until a clearer view (222 of S2's
+  misses). The dashboard does not list can't-tell workers, so a worker who stays unclear is never
+  reported.
+- **Read as worn.** 77 of S2's misses are read as wearing the item. The system gives no sign of
+  these.
+
 ## Limits measured
 
-- On development video stills before voting, the 800 px detector, gate, CHD and rule flagged 18 of
-  50 missing helmets and 46 of 79 missing vests. Of the 32 helmet misses, 8 workers were not
-  detected, 8 failed the gate, 8 had a bare-head box below the rule's confidence, and 8 had no
-  bare-head box in the head region. That sample has only three labelled helmet wearers and no vest
-  wearers, so it measures misses, not false alarms.
 - A worker the rule cannot judge is left as can't tell and raises nothing until a clearer view.
 - Helmets worn over head coverings were not tested.
 
