@@ -6,6 +6,7 @@ COPY pyproject.toml ./
 COPY edge_camera ./edge_camera
 COPY site_server ./site_server
 COPY eval ./eval
+COPY demo ./demo
 RUN pip install --no-cache-dir . && useradd --create-home safety \
     && mkdir -p /data && chown safety:safety /data
 USER safety

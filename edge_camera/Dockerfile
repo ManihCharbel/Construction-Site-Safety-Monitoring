@@ -16,6 +16,7 @@ COPY pyproject.toml ./
 COPY edge_camera/ ./edge_camera/
 COPY site_server/ ./site_server/
 COPY eval/ ./eval/
+COPY demo/ ./demo/
 COPY configs/ ./configs/
 COPY scripts/retry_uploads.py ./scripts/retry_uploads.py
 
